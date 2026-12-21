@@ -24,7 +24,7 @@ conda activate kmol
 You can then run `kmol` commands in the current shell and code/configurations changes will be picked up immediately.
 Refer to the 'kMoL usage' section below for parameters
 
-### Using a docker container
+### Using a docker container (Full CUDA)
 
 A docker image will be created with a miniforge installation and the current version of kMoL. Beside docker and working gpu drivers
 on the host, it will be self contained and can be used by multiple users. On the other hand, if you want to tweak the code, you'll need to rebuild the
@@ -49,6 +49,43 @@ Note: The configuration files provided are intended to be used with the 'conda v
 in development mode. When using the docker image, you'll have to adjust the paths in the config files accordingly. For example, in the
 configuration file "tox21.json", the "loader">"input_path" value is set to "data/datasets/tox21.csv": in the docker container this would point
 to an incorrect location. Replace it with "/home/kmol/data/datasets/tox21.csv", matching the volume bind of the docker run command.
+
+### Lightweight Local Mode (Low-Hardware PC / CPU-only Docker)
+
+For local development or machines with limited hardware (e.g., low RAM / ≤ 4 GB Docker memory, no CUDA build toolchain), kMoL provides a lightweight CPU image (`elix-kmol:lite`) powered by `python:3.9.17-slim`, `torch==1.13.1+cpu`, and `torch-scatter==2.1.1+pt113cpu` (~434 MB compressed / ~1.99 GB on disk). Heavy optional dependencies (`openbabel`, `prody`, `openfold`, `algos`, `dask`, `intDesc`, `boxsdk`) are skipped/loaded lazily when `KMOL_LITE=1`.
+
+> **Note on `localhost`:** kMoL is a CLI/ML library without a web UI or HTTP server. The only `localhost` network service is the **MiLa gRPC Federated Learning server** on port **`localhost:8024`**.
+
+1. **Build the lightweight image:**
+   ```bash
+   docker build -f docker/Dockerfile.lite -t elix-kmol:lite docker
+   ```
+
+2. **Extract sample datasets (if `data/datasets/` is not extracted yet):**
+   ```powershell
+   # PowerShell (Windows)
+   Expand-Archive -Path data/datasets.zip -DestinationPath data/ -Force
+   ```
+
+3. **Run the low-hardware MiLa gRPC Server on `localhost:8024` (via Docker Compose):**
+   ```bash
+   # Starts kmol-mila-server with limits: 1536m RAM, 2.0 CPUs, OMP/MKL_NUM_THREADS=2
+   docker compose up -d
+   docker compose ps
+   docker compose logs -f
+   docker compose down
+   ```
+
+4. **Run lightweight kMoL CLI jobs (`train`, `eval`, `predict`) on CPU:**
+   Using the included 64-row smoke dataset (`data/datasets/tox21_mini.csv`) and preset (`data/configs/model/tox21_low_hw.json`):
+   ```bash
+   docker run --rm --memory=1536m --cpus=2 \
+     -v ./data:/home/kmol/data \
+     elix-kmol:lite kmol train data/configs/model/tox21_low_hw.json
+   ```
+   Low-hardware Federated Learning configs for the server and two local clients are available under `data/configs/mila/local_low_hw/`.
+
+   *(To regenerate protobuf/gRPC stubs for `protobuf 4.x`, run `python -m grpc_tools.protoc` against `src/mila/protocol_buffers/mila.proto` and keep the relative import `from . import mila_pb2 as mila__pb2` in `mila_pb2_grpc.py`.)*
 
 ## kMoL usage
 
@@ -205,7 +242,7 @@ script:
 ```
 
 - `type`: Would be the type of script we want to run.
-- `checkpoint_paths`: A list of checkpoint path we want to aggregate.
+- `chekpoint_paths` (sic — exact parameter name expected by `src/mila/scripts/manual_aggregation.py`): A list of checkpoint paths we want to aggregate.
 - `aggregator_type`: The type of aggregator to use.
 - `aggregator_options`: The argument taken to instanciate the aggregator.
 
@@ -219,6 +256,15 @@ If other type of aggregator is needed, only `aggregator_type` and `aggregator_op
 needs to be change.
 
 You can find the aggregator and their argument in `src/mila/aggregators.py`
+
+## Architecture & QA Report
+
+A full architecture walkthrough, end-to-end workflows, QA findings, security hardening notes, and low-hardware verification results are documented in [`kmol.md`](kmol.md).
+
+Notable reliability and security fixes included in this workspace:
+- **Core / ML:** Safe `matplotlib` (`Agg`) handling in `LearningRareFinder`, `raise SplitError` on invalid split ratios, `NaN`-safe metric aggregation (`PredictionProcessor.compute_statistics`), `HookProbe` cleanup in `Predictor.run`, no duplicate `prediction_additional_columns` on multitask `predict`, non-mutating/zero-safe `MultiHeadMaskedLoss` & `PaddedLoss`, fixed variable shadowing in `OnlinePreprocessor`, `Config.cloned_update()` timestamp guard, `CsvLoader.get_all()` fix, and unique module names for `custom_featurizers`.
+- **MiLa Federated Learning & Security:** Fixed `BenchmarkedTorchAggregator` weight normalization (`minimized_metric=True`) and integer tensor dtypes, circular import fix in `box_servicer.py`, regenerated `protobuf 4.x`-compatible gRPC stubs (`mila_pb2*.py`), mutex locking + IPv6 parsing + client name validation in `GrpcServicer`, timeout handling in `ServerManager`, clean termination in `BoxServer`, and URL-encoding + HTTP timeout in `ExternalApiFeaturizer`.
+- **Docker & Low-HW:** Added `docker/Dockerfile.lite`, `docker/requirements-lite.txt`, `docker-compose.yml`, optional `KMOL_LITE=1` build support, LF line endings across `docker/` scripts, and UID/GID-safe container entrypoints.
 
 ## Cite
 ```
@@ -234,3 +280,5 @@ You can find the aggregator and their argument in `src/mila/aggregators.py`
     url={https://doi.org/10.1186/s13321-025-00967-9}
 }
 ```
+#   k m o l - u p d a t e  
+ 
