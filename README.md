@@ -15,6 +15,7 @@ installation mode. You can choose whichever better fit your needs.
 ### Using a conda virtual environment
 
 This kind of installation is usually better if you already have conda installed or if you want to tweak kMoL code.
+`scripts/install.sh` is a bash script written for Linux; on Windows run it from WSL or Git Bash, or prefer the Docker installation below.
 
 ```bash
 make create-env
@@ -39,6 +40,7 @@ Once an image with the current version is created, you can run kmol by passing t
 
 ```bash
 # Simplest command, will run 'kmol {job} {path_to_config}' in a container
+# (image tag elix-kmol:<version> is derived from `version` in setup.cfg by docker/build_docker.sh)
 docker run --rm -ti --gpus=all -e KMOL_UID=$(id -u) -e KMOL_GID=$(id -g) -v ./data:/home/kmol/data elix-kmol:1.1.9.3 {job} {path_to_config}
 
 # Running without a parameter will start an interactive shell in the same environment then manually launching commands is also possible
@@ -84,6 +86,22 @@ For local development or machines with limited hardware (e.g., low RAM / ≤ 4 G
      elix-kmol:lite kmol train data/configs/model/tox21_low_hw.json
    ```
    Low-hardware Federated Learning configs for the server and two local clients are available under `data/configs/mila/local_low_hw/`.
+
+5. **Run the low-hardware FL clients (in separate terminals):**
+   The bundled client configs target `127.0.0.1:8024`, which only works when the client runs on the Docker host network namespace. When each client runs in its own container, point `grpc_configuration.target` at the server instead — e.g. `mila-server:8024` (the compose service name) or `host.docker.internal:8024` — and attach the client to the same Docker network:
+   ```bash
+   # client1_net.json / client2_net.json use "target": "mila-server:8024"
+   docker run --rm --name kmol-client1 --network kmol_default \
+     --memory=1536m --cpus=2 \
+     -v ./data:/home/kmol/data \
+     elix-kmol:lite mila client data/configs/mila/local_low_hw/client1_net.json
+
+   docker run --rm --name kmol-client2 --network kmol_default \
+     --memory=1536m --cpus=2 \
+     -v ./data:/home/kmol/data \
+     elix-kmol:lite mila client data/configs/mila/local_low_hw/client2_net.json
+   ```
+   The server (`rounds_count: 3`, `minimum_clients: 2`) aggregates each round and writes `*.aggregate.pt` files under `data/logs/mila_low_hw/server/<timestamp>/`. Client checkpoints land in `data/logs/mila_low_hw/local_client*/`.
 
    *(To regenerate protobuf/gRPC stubs for `protobuf 4.x`, run `python -m grpc_tools.protoc` against `src/mila/protocol_buffers/mila.proto` and keep the relative import `from . import mila_pb2 as mila__pb2` in `mila_pb2_grpc.py`.)*
 
@@ -222,7 +240,7 @@ expects only a config file containing all the necessary argument for that script
 In out case we are want to run a manual aggregation. So we can run:
 
 ```
-kmol-script data/configs/manual_aggregator.yaml
+kmol-script data/configs/scripts/manual_aggregator.yaml
 ```
 
 `manual_aggregator.yaml` is define as the following:
@@ -280,5 +298,3 @@ Notable reliability and security fixes included in this workspace:
     url={https://doi.org/10.1186/s13321-025-00967-9}
 }
 ```
-#   k m o l - u p d a t e  
- 
