@@ -1,96 +1,92 @@
 ![](docs/logo.png)
 --------------------------------------------------------------------------------
 
-kMoL is a machine learning library for drug discovery and life sciences, with federated learning capabilities.
-Some of its features include state-of-the-art graph-based predictive models, explainable AI components, and differential privacy for data protection.
-The library was benchmarked on datasets containing ADME properties (Absorption, Distribution, Metabolism, Excretion), toxicity, and binding affinities values.
+**kMoL** adalah library machine learning untuk *drug discovery* dan ilmu kehidupan (life sciences), dengan kemampuan **federated learning**.
+Beberapa fiturnya: model prediksi berbasis graf kelas dunia, komponen AI yang bisa dijelaskan (*explainable AI*), dan *differential privacy* untuk melindungi data.
+Library ini sudah diuji pada dataset berisi properti **ADME** (Absorption, Distribution, Metabolism, Excretion), toksisitas, dan nilai *binding affinity*.
 
-Models are built using PyTorch and PyTorch Geometric.
+Model dibangun menggunakan **PyTorch** dan **PyTorch Geometric**.
 
-## Installation
+## Instalasi
 
-kMoL can be used by installing it in a conda virtual environment or in a docker container. The following sections will describe how to install/use kMoL in each
-installation mode. You can choose whichever better fit your needs.
+kMoL bisa dipakai dengan dua cara: di dalam **conda virtual environment**, atau di dalam **container Docker**. Pilih saja yang paling cocok dengan kebutuhan Anda.
 
-### Using a conda virtual environment
+### Memakai conda virtual environment
 
-This kind of installation is usually better if you already have conda installed or if you want to tweak kMoL code.
-`scripts/install.sh` is a bash script written for Linux; on Windows run it from WSL or Git Bash, or prefer the Docker installation below.
+Cocok jika Anda sudah punya conda, atau ingin mengutak-atik kode kMoL.
+Script `scripts/install.sh` adalah bash script untuk Linux; di Windows jalankan lewat WSL atau Git Bash, atau langsung pakai instalasi Docker di bawah.
 
 ```bash
 make create-env
 conda activate kmol
 ```
 
-You can then run `kmol` commands in the current shell and code/configurations changes will be picked up immediately.
-Refer to the 'kMoL usage' section below for parameters
+Setelah itu perintah `kmol` bisa langsung dijalankan di shell yang sama, dan perubahan kode/config langsung terbaca.
+Untuk penjelasan parameter, lihat bagian **"Cara pakai kMoL"** di bawah.
 
-### Using a docker container (Full CUDA)
+### Memakai container Docker (CUDA penuh)
 
-A docker image will be created with a miniforge installation and the current version of kMoL. Beside docker and working gpu drivers
-on the host, it will be self contained and can be used by multiple users. On the other hand, if you want to tweak the code, you'll need to rebuild the
-images after each modification: for this it is more efficient to install kMoL in a virtual environment on the host (eventually switching to the
-docker installation to share your version)
+Docker image akan dibuat berisi instalasi miniforge dan versi kMoL saat ini. Selain docker dan driver GPU yang berfungsi di host, image ini sudah self-contained dan bisa dipakai banyak pengguna.
+Kekurangannya: kalau ingin mengubah kode, image harus di-build ulang setiap kali ada modifikasi. Untuk itu lebih efisien instal kMoL di virtual environment di host (lalu pindah ke Docker kalau perlu berbagi versi).
 
 ```bash
 make build-docker
 ```
 
-Once an image with the current version is created, you can run kmol by passing the job/config to the 'docker run' command like this:
+Setelah image jadi, jalankan kMoL dengan cara mengoper job/config ke perintah `docker run`:
 
 ```bash
-# Simplest command, will run 'kmol {job} {path_to_config}' in a container
-# (image tag elix-kmol:<version> is derived from `version` in setup.cfg by docker/build_docker.sh)
+# Perintah paling sederhana: menjalankan 'kmol {job} {path_to_config}' di dalam container
+# (tag image elix-kmol:<versi> diambil dari `version` di setup.cfg oleh docker/build_docker.sh)
 docker run --rm -ti --gpus=all -e KMOL_UID=$(id -u) -e KMOL_GID=$(id -g) -v ./data:/home/kmol/data elix-kmol:1.1.9.3 {job} {path_to_config}
 
-# Running without a parameter will start an interactive shell in the same environment then manually launching commands is also possible
+# Tanpa parameter akan membuka interactive shell di environment yang sama,
+# lalu perintah bisa dijalankan manual
 docker run --rm -ti --gpus=all -e KMOL_UID=$(id -u) -e KMOL_GID=$(id -g) -v ./data:/home/kmol/data elix-kmol:1.1.9.3
 ```
 
-Note: The configuration files provided are intended to be used with the 'conda virtual environment' installation where kMoL is installed
-in development mode. When using the docker image, you'll have to adjust the paths in the config files accordingly. For example, in the
-configuration file "tox21.json", the "loader">"input_path" value is set to "data/datasets/tox21.csv": in the docker container this would point
-to an incorrect location. Replace it with "/home/kmol/data/datasets/tox21.csv", matching the volume bind of the docker run command.
+> **Catatan:** file konfigurasi contoh dirancang untuk instalasi conda (mode development). Saat memakai image Docker, sesuaikan path di dalam config. Contoh: di `tox21.json`, nilai `"loader" > "input_path"` adalah `"data/datasets/tox21.csv"` — di container Docker path ini salah. Ganti menjadi `"/home/kmol/data/datasets/tox21.csv"` agar cocok dengan volume mount di perintah `docker run`.
 
-### Lightweight Local Mode (Low-Hardware PC / CPU-only Docker)
+### Mode Ringan Lokal (PC spek rendah / Docker CPU-only)
 
-For local development or machines with limited hardware (e.g., low RAM / ≤ 4 GB Docker memory, no CUDA build toolchain), kMoL provides a lightweight CPU image (`elix-kmol:lite`) powered by `python:3.9.17-slim`, `torch==1.13.1+cpu`, and `torch-scatter==2.1.1+pt113cpu` (~434 MB compressed / ~1.99 GB on disk). Heavy optional dependencies (`openbabel`, `prody`, `openfold`, `algos`, `dask`, `intDesc`, `boxsdk`) are skipped/loaded lazily when `KMOL_LITE=1`.
+Untuk development lokal atau mesin dengan hardware terbatas (RAM kecil / memori Docker ≤ 4 GB, tanpa CUDA), kMoL menyediakan image CPU ringan (`elix-kmol:lite`) berbasis `python:3.9.17-slim`, `torch==1.13.1+cpu`, dan `torch-scatter==2.1.1+pt113cpu` (±434 MB terkompresi / ±1.99 GB di disk).
+Dependensi opsional yang berat (`openbabel`, `prody`, `openfold`, `algos`, `dask`, `intDesc`, `boxsdk`) dilewati/dimuat secara lazy saat `KMOL_LITE=1`.
 
-> **Note on `localhost`:** kMoL is a CLI/ML library without a web UI or HTTP server. The only `localhost` network service is the **MiLa gRPC Federated Learning server** on port **`localhost:8024`**.
+> **Catatan soal `localhost`:** kMoL adalah library CLI/ML — tidak ada web UI atau HTTP server. Satu-satunya layanan jaringan di `localhost` adalah **server Federated Learning MiLa berbasis gRPC** di port **`localhost:8024`**.
 
-1. **Build the lightweight image:**
+1. **Build image ringan:**
    ```bash
    docker build -f docker/Dockerfile.lite -t elix-kmol:lite docker
    ```
 
-2. **Extract sample datasets (if `data/datasets/` is not extracted yet):**
+2. **Ekstrak dataset contoh (jika `data/datasets/` belum diekstrak):**
    ```powershell
    # PowerShell (Windows)
    Expand-Archive -Path data/datasets.zip -DestinationPath data/ -Force
    ```
 
-3. **Run the low-hardware MiLa gRPC Server on `localhost:8024` (via Docker Compose):**
+3. **Jalankan server MiLa gRPC ringan di `localhost:8024` (via Docker Compose):**
    ```bash
-   # Starts kmol-mila-server with limits: 1536m RAM, 2.0 CPUs, OMP/MKL_NUM_THREADS=2
+   # Menjalankan kmol-mila-server dengan limit: RAM 1536m, CPU 2.0, OMP/MKL_NUM_THREADS=2
    docker compose up -d
    docker compose ps
    docker compose logs -f
    docker compose down
    ```
 
-4. **Run lightweight kMoL CLI jobs (`train`, `eval`, `predict`) on CPU:**
-   Using the included 64-row smoke dataset (`data/datasets/tox21_mini.csv`) and preset (`data/configs/model/tox21_low_hw.json`):
+4. **Jalankan job kMoL CLI ringan (`train`, `eval`, `predict`) di CPU:**
+   Memakai dataset smoke 64 baris (`data/datasets/tox21_mini.csv`) dan preset (`data/configs/model/tox21_low_hw.json`):
    ```bash
    docker run --rm --memory=1536m --cpus=2 \
      -v ./data:/home/kmol/data \
      elix-kmol:lite kmol train data/configs/model/tox21_low_hw.json
    ```
-   Low-hardware Federated Learning configs for the server and two local clients are available under `data/configs/mila/local_low_hw/`.
+   Config Federated Learning ringan untuk server dan dua client lokal tersedia di `data/configs/mila/local_low_hw/`.
 
-5. **Run the low-hardware FL clients (in separate terminals):**
-   The bundled client configs target `127.0.0.1:8024`, which only works when the client runs on the Docker host network namespace. When each client runs in its own container, point `grpc_configuration.target` at the server instead — e.g. `mila-server:8024` (the compose service name) or `host.docker.internal:8024` — and attach the client to the same Docker network:
+5. **Jalankan client FL ringan (di terminal terpisah):**
+   Config client bawaan mengarah ke `127.0.0.1:8024`, yang hanya berhasil kalau client berjalan di network namespace host Docker. Kalau setiap client berjalan di container masing-masing, arahkan `grpc_configuration.target` ke server — misalnya `mila-server:8024` (nama service di compose) atau `host.docker.internal:8024` — dan hubungkan client ke network Docker yang sama:
    ```bash
-   # client1_net.json / client2_net.json use "target": "mila-server:8024"
+   # client1_net.json / client2_net.json memakai "target": "mila-server:8024"
    docker run --rm --name kmol-client1 --network kmol_default \
      --memory=1536m --cpus=2 \
      -v ./data:/home/kmol/data \
@@ -101,66 +97,66 @@ For local development or machines with limited hardware (e.g., low RAM / ≤ 4 G
      -v ./data:/home/kmol/data \
      elix-kmol:lite mila client data/configs/mila/local_low_hw/client2_net.json
    ```
-   The server (`rounds_count: 3`, `minimum_clients: 2`) aggregates each round and writes `*.aggregate.pt` files under `data/logs/mila_low_hw/server/<timestamp>/`. Client checkpoints land in `data/logs/mila_low_hw/local_client*/`.
+   Server (`rounds_count: 3`, `minimum_clients: 2`) mengagregasi setiap ronde dan menulis file `*.aggregate.pt` ke `data/logs/mila_low_hw/server/<timestamp>/`. Checkpoint client tersimpan di `data/logs/mila_low_hw/local_client*/`.
 
-   *(To regenerate protobuf/gRPC stubs for `protobuf 4.x`, run `python -m grpc_tools.protoc` against `src/mila/protocol_buffers/mila.proto` and keep the relative import `from . import mila_pb2 as mila__pb2` in `mila_pb2_grpc.py`.)*
+   *(Untuk membuat ulang stub protobuf/gRPC untuk `protobuf 4.x`, jalankan `python -m grpc_tools.protoc` terhadap `src/mila/protocol_buffers/mila.proto` dan pertahankan import relatif `from . import mila_pb2 as mila__pb2` di `mila_pb2_grpc.py`.)*
 
-## kMoL usage
+## Cara pakai kMoL
 
-All experiments are performed using configuration files (JSON).
+Semua eksperimen dijalankan lewat **file konfigurasi (JSON)**.
 
-A detailed documentation on how to write configuration files can be found under section 3.4 of `docs/documentation.pdf`.
-Sample configurations can be found under `data/configs/model/`.
+Dokumentasi lengkap cara menulis config ada di bagian 3.4 pada `docs/documentation.pdf`.
+Contoh config tersedia di `data/configs/model/`.
 
-Each experiment starts with a dataset.
-In these examples we focus on the [Tox21 Dataset](https://tripod.nih.gov/tox21/challenge/data.jsp) for which we define the experimental settings in `data/configs/model/tox21.json`.
-After downloading the dataset to a suitable location, point to dataset with the "input_path" option in this JSON file.
+Setiap eksperimen dimulai dari sebuah dataset.
+Pada contoh ini kita pakai [Dataset Tox21](https://tripod.nih.gov/tox21/challenge/data.jsp) dengan pengaturan eksperimen di `data/configs/model/tox21.json`.
+Setelah dataset diunduh ke lokasi yang sesuai, arahkan ke dataset lewat opsi `"input_path"` di file JSON tersebut.
 
 ### Training
-The `train` command can be used to train a model.
+Perintah `train` dipakai untuk melatih model.
 
 ```bash
 kmol train data/configs/model/tox21.json
 ```
 
-### Finding the best checkpoint
-Training will save a checkpoint for each individual epoch.
-These can be evaluated on a test split to find the best performing one with the `find_best_checkpoint` command.
+### Mencari checkpoint terbaik
+Training menyimpan checkpoint untuk setiap epoch.
+Checkpoint ini bisa dievaluasi pada test split untuk mencari yang paling baik dengan perintah `find_best_checkpoint`.
 
 ```bash
 kmol find_best_checkpoint data/configs/model/tox21.json
 ```
 
-### Validate (a single checkpoint):
-If a `checkpoint_path` is set in the JSON file for a specific checkpoint, it can be evaluated with the `eval` command.
+### Validasi (satu checkpoint)
+Jika `checkpoint_path` diisi di file JSON untuk checkpoint tertentu, checkpoint itu bisa dievaluasi dengan perintah `eval`.
 
 ```bash
 kmol eval data/configs/model/tox21.json
 ```
 
-### Predict
-Running inference is possible with the `predict` command.
-This is performed on the test split by default.
+### Prediksi
+Inferensi bisa dijalankan dengan perintah `predict`.
+Secara default inferensi dilakukan pada test split.
 
 ```bash
 kmol predict data/configs/model/tox21.json
 ```
 
-A list of all available commands is available in the documentation.
+Daftar semua perintah yang tersedia ada di dokumentasi.
 
-## Federated Learning Examples
+## Contoh Federated Learning
 
-Similar to local training, a JSON configuration is needed to specify the training options.
+Sama seperti training lokal, dibutuhkan file konfigurasi JSON untuk pengaturan training.
 
-In addition, a configuration file is needed for the server and each individual client to establish proper communication.
-A detailed documentation on how to configure the server and clients can be found under section 3.5.1 and 3.5.2 of `docs/documentation.pdf` respectively.
-Sample configurations can be found under `data/configs/mila/`.
+Selain itu, dibutuhkan file konfigurasi untuk server dan masing-masing client agar komunikasi terjalin dengan benar.
+Dokumentasi cara mengkonfigurasi server dan client ada di bagian 3.5.1 dan 3.5.2 pada `docs/documentation.pdf`.
+Contoh config tersedia di `data/configs/mila/`.
 
-### Box and Grpc parameters
+### Parameter Box dan gRPC
 
-There are two ways to run a federated example. One is with the grpc protocol to connect the client directly to the server. The second way uses box applications and sends the models to a box shared directory.  There is a needed set up to be done on Box for it to work. The set up won't be explained here, see `docs/box_documentation.pdf` for more details.
+Ada dua cara menjalankan contoh federated: lewat protokol **gRPC** (client terhubung langsung ke server) atau lewat **Box** (model dikirim ke folder shared Box). Untuk Box perlu setup khusus di sisi Box — tidak dijelaskan di sini, lihat `docs/box_documentation.pdf`.
 
-The grpc parameter should be contain in `grpc_configuration` like the following:
+Parameter gRPC diisi di `grpc_configuration`, contohnya:
 
 ```json
   "server_type": "mila.services.servers.GrpcServer",
@@ -182,13 +178,11 @@ The grpc parameter should be contain in `grpc_configuration` like the following:
   }
 ```
 
-The client configuration only changes having the parameter `client_type` to `mila.services.clients.GrpcClient` istead of `server_type` and `server_manager_type`.
+Config client hanya perlu mengganti parameter `client_type` menjadi `mila.services.clients.GrpcClient` (tanpa `server_type` dan `server_manager_type`).
 
-Note: if the user want to leave the default parameter it should still provide an empty directory to the grpc_configuration configuration.
+> **Catatan:** kalau ingin memakai nilai default, `grpc_configuration` tetap harus diisi — boleh dictionary kosong `{}`.
 
-
-As for box we will have a similar config type:
-
+Untuk Box, bentuk config-nya mirip:
 
 ```json
   "server_type": "mila.services.servers.BoxServer",
@@ -202,48 +196,47 @@ As for box we will have a similar config type:
   }
 ```
 
-Similar to grpc the client config will only need `client_type` set to `mila.services.clients.BoxClient`
+Sama seperti gRPC, config client cukup mengisi `client_type` dengan `mila.services.clients.BoxClient`.
 
-- `box_configuration_path`: The Public / private key pair file downloaded during the admin set up,
-- `shared_dir_name`: The name of the directory shared with the group of the application,
-- `save_path`: The path inside shared_dir_name where the training logs and weights should be save. To avoid issue we also add a date_time layer based on the time launched.,
-- `group_name`: The name of the group of the application
+- `box_configuration_path`: file key pair public/private yang diunduh saat setup admin,
+- `shared_dir_name`: nama direktori yang di-share ke grup aplikasi,
+- `save_path`: path di dalam `shared_dir_name` tempat log training dan bobot disimpan (ditambah layer tanggal-waktu otomatis),
+- `group_name`: nama grup aplikasi.
 
-
-### Starting the server
-The server should start before clients start connecting.
+### Menjalankan server
+Server harus dinyalakan dulu sebelum client mulai terhubung.
 
 ```bash
 mila server data/configs/mila/naive_aggregator/tox21/clients/2/server.json
 ```
 
-### Starting a client
-Once the server is up, clients can join the federated learning process.
+### Menjalankan client
+Setelah server aktif, client bisa bergabung ke proses federated learning.
+
 ```bash
 mila client data/configs/mila/naive_aggregator/tox21/clients/2/client1.json
 ```
 
-Servers can be configured to wait for a specific number of clients.
-Another client can be simulated from a new terminal:
+Server bisa dikonfigurasi untuk menunggu jumlah client tertentu.
+Client lain bisa disimulasikan dari terminal baru:
+
 ```bash
 mila client data/configs/mila/naive_aggregator/tox21/clients/2/client2.json
 ```
 
-### Runing a Aggregation in Command Line.
+### Menjalankan Agregasi lewat Command Line
 
-Once all model have been run with the kmol module, it is possible to aggregate it using
-what we introduce as a script.
+Setelah semua model dijalankan lewat modul kmol, agregasi bisa dilakukan dengan script.
 
-It is possible to use a new command line argument called `kmol-script`. This argument
-expects only a config file containing all the necessary argument for that script.
+Gunakan argumen command line baru bernama `kmol-script`. Argumen ini hanya menerima satu file config berisi semua parameter yang dibutuhkan script.
 
-In out case we are want to run a manual aggregation. So we can run:
+Dalam kasus ini kita mau menjalankan agregasi manual:
 
 ```
 kmol-script data/configs/scripts/manual_aggregator.yaml
 ```
 
-`manual_aggregator.yaml` is define as the following:
+`manual_aggregator.yaml` isinya sebagai berikut:
 
 ```yaml
 script:
@@ -256,35 +249,30 @@ script:
   aggregator_options:
     weights: [0.8, 0.1, 0.1]
   save_path: "data/logs/manual_aggregator/2.aggregator"
-
 ```
 
-- `type`: Would be the type of script we want to run.
-- `chekpoint_paths` (sic — exact parameter name expected by `src/mila/scripts/manual_aggregation.py`): A list of checkpoint paths we want to aggregate.
-- `aggregator_type`: The type of aggregator to use.
-- `aggregator_options`: The argument taken to instanciate the aggregator.
+- `type`: jenis script yang akan dijalankan.
+- `chekpoint_paths` (ejaan persis seperti yang diharapkan `src/mila/scripts/manual_aggregation.py`): daftar path checkpoint yang mau diagregasi.
+- `aggregator_type`: jenis aggregator yang dipakai.
+- `aggregator_options`: argumen untuk membuat aggregator.
 
-Note: that for WeightedTorchAggregator the weights argument is a bit different.
-In mila we are xpecting a dictionary, here a list of weight is enough. The order of
-the weights should follow the order of the checkpoint_paths
+> **Catatan:** untuk `WeightedTorchAggregator`, argumen `weights` sedikit berbeda — di mila seharusnya berbentuk dictionary, tapi di sini cukup berupa list bobot. Urutan bobot mengikuti urutan `chekpoint_paths`.
 
-- `save_path`: Were to save the aggregator.
+- `save_path`: tempat menyimpan hasil agregasi.
 
-If other type of aggregator is needed, only `aggregator_type` and `aggregator_options`
-needs to be change.
+Kalau perlu aggregator lain, cukup ganti `aggregator_type` dan `aggregator_options`.
+Daftar aggregator beserta argumennya ada di `src/mila/aggregators.py`.
 
-You can find the aggregator and their argument in `src/mila/aggregators.py`
+## Laporan Arsitektur & QA
 
-## Architecture & QA Report
+Dokumentasi lengkap arsitektur, alur kerja end-to-end, temuan QA, catatan penguatan keamanan, dan hasil verifikasi hardware rendah ada di [`kmol.md`](kmol.md).
 
-A full architecture walkthrough, end-to-end workflows, QA findings, security hardening notes, and low-hardware verification results are documented in [`kmol.md`](kmol.md).
+Perbaikan reliabilitas dan keamanan penting di workspace ini:
+- **Core / ML:** penanganan `matplotlib` yang aman (`Agg`) di `LearningRareFinder`, `raise SplitError` untuk rasio split tidak valid, agregasi metrik yang aman terhadap `NaN` (`PredictionProcessor.compute_statistics`), pembersihan `HookProbe` di `Predictor.run`, tidak ada duplikasi `prediction_additional_columns` pada `predict` multitask, `MultiHeadMaskedLoss` & `PaddedLoss` yang tidak mutasi dan aman terhadap nol, perbaikan variable shadowing di `OnlinePreprocessor`, guard timestamp `Config.cloned_update()`, perbaikan `CsvLoader.get_all()`, dan nama modul unik untuk `custom_featurizers`.
+- **MiLa Federated Learning & Keamanan:** perbaikan normalisasi bobot `BenchmarkedTorchAggregator` (`minimized_metric=True`) dan dtype tensor integer, perbaikan circular import di `box_servicer.py`, stub gRPC yang kompatibel dengan `protobuf 4.x` (`mila_pb2*.py`), mutex locking + parsing IPv6 + validasi nama client di `GrpcServicer`, penanganan timeout di `ServerManager`, terminasi bersih di `BoxServer`, serta URL-encoding + HTTP timeout di `ExternalApiFeaturizer`.
+- **Docker & Low-HW:** penambahan `docker/Dockerfile.lite`, `docker/requirements-lite.txt`, `docker-compose.yml`, dukungan build opsional `KMOL_LITE=1`, line ending LF di seluruh script `docker/`, dan entrypoint container yang aman untuk UID/GID.
 
-Notable reliability and security fixes included in this workspace:
-- **Core / ML:** Safe `matplotlib` (`Agg`) handling in `LearningRareFinder`, `raise SplitError` on invalid split ratios, `NaN`-safe metric aggregation (`PredictionProcessor.compute_statistics`), `HookProbe` cleanup in `Predictor.run`, no duplicate `prediction_additional_columns` on multitask `predict`, non-mutating/zero-safe `MultiHeadMaskedLoss` & `PaddedLoss`, fixed variable shadowing in `OnlinePreprocessor`, `Config.cloned_update()` timestamp guard, `CsvLoader.get_all()` fix, and unique module names for `custom_featurizers`.
-- **MiLa Federated Learning & Security:** Fixed `BenchmarkedTorchAggregator` weight normalization (`minimized_metric=True`) and integer tensor dtypes, circular import fix in `box_servicer.py`, regenerated `protobuf 4.x`-compatible gRPC stubs (`mila_pb2*.py`), mutex locking + IPv6 parsing + client name validation in `GrpcServicer`, timeout handling in `ServerManager`, clean termination in `BoxServer`, and URL-encoding + HTTP timeout in `ExternalApiFeaturizer`.
-- **Docker & Low-HW:** Added `docker/Dockerfile.lite`, `docker/requirements-lite.txt`, `docker-compose.yml`, optional `KMOL_LITE=1` build support, LF line endings across `docker/` scripts, and UID/GID-safe container entrypoints.
-
-## Cite
+## Sitasi
 ```
 @article{kmol,
     author={Cozac, Romeo and Hasic, Haris and Choong, Jun Jin and Richard, Vincent and Beheshti, Loic and Froehlich, Cyrille and Koyama, Takuto and Matsumoto, Shigeyuki and Kojima, Ryosuke and Iwata, Hiroaki and Hasegawa, Aki and Otsuka, Takao and Okuno, Yasushi},
