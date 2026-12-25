@@ -22,7 +22,7 @@ class AbstractSplitter(metaclass=ABCMeta):
         self.splits = splits
 
         if round(sum(self.splits.values()), 2) != 1:
-            SplitError("Split ratios do not add up to 1!")
+            raise SplitError("Split ratios do not add up to 1!")
 
     @abstractmethod
     def apply(self, data_loader: AbstractLoader) -> Dict[str, List[Union[int, str]]]:

@@ -1,0 +1,25 @@
+{
+    "name": "client2",
+    "client_type": "mila.services.clients.GrpcClient",
+    "executor_type": "kmol.run.Executor",
+    "config_type": "kmol.core.config.Config",
+    "save_path": "data/logs/mila_low_hw/client2/",
+    "heartbeat_frequency": 30,
+    "retry_timeout": 2,
+    "model_overwrites": {
+        "output_path": "data/logs/mila_low_hw/local_client2/",
+        "epochs": 1,
+        "batch_size": 16,
+        "use_cuda": false,
+        "num_workers": 0,
+        "featurization_jobs": 1
+    },
+    "grpc_configuration": {
+        "target": "127.0.0.1:8024",
+        "options": [
+            ["grpc.max_send_message_length", 104857600],
+            ["grpc.max_receive_message_length", 104857600]
+        ],
+        "use_secure_connection": false
+    }
+}

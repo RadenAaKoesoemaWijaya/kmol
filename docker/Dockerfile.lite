@@ -1,0 +1,37 @@
+FROM python:3.9.17-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    KMOL_LITE=1 \
+    MPLCONFIGDIR=/home/kmol/data/.mplconfig \
+    OMP_NUM_THREADS=2 \
+    MKL_NUM_THREADS=2
+
+# Minimal OS libs required by RDKit (libxrender/libxext/libexpat/libglib) and matplotlib
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libxrender1 libxext6 libexpat1 libglib2.0-0 libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /opt/kmol
+
+COPY requirements-lite.txt /tmp/requirements-lite.txt
+RUN pip install --no-cache-dir -r /tmp/requirements-lite.txt && rm -f /tmp/requirements-lite.txt
+
+RUN pip install --no-cache-dir --no-deps -f https://data.pyg.org/whl/torch-1.13.0+cpu.html torch-scatter==2.1.1
+
+COPY kmol.tar.gz /tmp/kmol.tar.gz
+RUN mkdir -p /opt/src \
+    && tar -xzf /tmp/kmol.tar.gz -C /opt/src \
+    && rm -f /tmp/kmol.tar.gz \
+    && cd /opt/src \
+    && KMOL_LITE=1 pip install --no-cache-dir --no-deps --no-build-isolation . \
+    && cd /opt/kmol \
+    && rm -rf /opt/src
+
+WORKDIR /home/kmol
+
+EXPOSE 8024
+
+CMD ["mila", "server", "data/configs/mila/local_low_hw/server.json"]

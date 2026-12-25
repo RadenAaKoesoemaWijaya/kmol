@@ -1,4 +1,5 @@
-#!/bin/bash +e
+#!/bin/bash
+set -e
 
 echo " -o- Preparing kMoL source..."
 rm -f docker/kmol.tar.gz
@@ -11,24 +12,11 @@ tar \
     -cf docker/kmol.tar.gz \
     LICENSE.txt pyproject.toml setup.cfg setup.py ./src
 
-KMOL_VERSION=$(grep '^version *= *' setup.cfg | sed 's/^version *= *\([0-9.]*\)/\1/')
+KMOL_VERSION=$(grep '^version *= *' setup.cfg | sed 's/^version *= *\([0-9.]*\)/\1/' | tr -d '\r')
 
-echo " -o- Creating docker image..."
+echo " -o- Creating docker image elix-kmol:${KMOL_VERSION}..."
 cd docker
-docker build -t elix-kmol:base .
-
-echo " -o- Building kMoL ${KMOL_VERSION}..."
-## We need at least one gpu visible for kmol to compile (building wheels to install would
-## be better but not available right now)
-PID=$$
-docker run --gpus=all --cidfile "/tmp/${PID}.container_id" -v ./install-venv.sh:/opt/elix-inc/run_kmol.sh -ti elix-kmol:base
-CONTAINER_ID=$(cat "/tmp/${PID}.container_id"); rm -f "/tmp/${PID}.container_id"
-
-IMAGE_ID=$(docker commit -a "kMoL image builder" -m "Install kMoL runtime" "${CONTAINER_ID}")
-docker rm ${CONTAINER_ID}
-echo "   => Image id: ${IMAGE_ID}"
-
-docker tag "${IMAGE_ID}" "elix-kmol:${KMOL_VERSION}"
+docker build -t "elix-kmol:${KMOL_VERSION}" .
 
 echo
 echo " -o-o-o-o-o-o-o-o-o-o-o-o-"

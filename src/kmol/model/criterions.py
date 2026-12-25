@@ -94,12 +94,13 @@ class MultiHeadMaskedLoss(torch.nn.Module):
 
         # mask the loss
         mask = labels == labels
+        labels = labels.clone()
         labels[~mask] = 0  # set nans to 0
         mask = mask.float()
 
         loss = 0
         for i in range(heads):
-            head_loss = torch.mul(self._loss(outputs[:, i], labels[:, i]), mask[:, i]) + 1e-8
+            head_loss = torch.mul(self._loss(outputs[:, i], labels[:, i]), mask[:, i])
             loss += self._weights[i] * torch.sum(head_loss) / (torch.sum(mask[:, i]) + 1e-8)
         return loss
 
@@ -177,10 +178,11 @@ class PaddedLoss(torch.nn.Module):
             labels = labels.view(-1).long()
 
         mask = labels != self._padding_value
+        labels = labels.clone()
         labels[~mask] = 0
 
         loss = self._loss(outputs, labels)
 
         loss = loss.view_as(mask) * mask
-        loss = loss.sum() / mask.sum()
+        loss = loss.sum() / (mask.sum() + 1e-8)
         return loss

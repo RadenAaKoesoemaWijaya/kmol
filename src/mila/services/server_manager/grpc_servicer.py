@@ -1,3 +1,4 @@
+import re
 from threading import Lock
 
 import grpc
@@ -23,50 +24,65 @@ class GrpcServicer(ServerManager, mila_pb2_grpc.MilaServicer):
         return True
 
     def _get_ip(self, context) -> str:
-        return context.peer().split(":")[1]
+        peer = context.peer()
+        if peer.startswith("ipv6:["):
+            return peer.split("ipv6:[", 1)[1].split("]", 1)[0]
+        parts = peer.split(":")
+        return parts[1] if len(parts) > 1 else peer
 
     def Authenticate(self, request: grpc, context) -> str:
         client_ip = self._get_ip(context)
         if not self.verify_ip(client_ip):
             context.abort(grpc.StatusCode.PERMISSION_DENIED, "Access Denied... IP Address is not whitelisted.")
 
+        if not re.match(r"^[\w]+$", request.name):
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                "Access Denied... Client name can only contain alphanumeric characters and underscores.",
+            )
+
         try:
-            token = self.register_client(request.name, client_ip)
+            with self.__lock:
+                token = self.register_client(request.name, client_ip)
             return mila_pb2.Token(token=token)
         except ClientAuthenticationError as e:
             context.abort(grpc.StatusCode.PERMISSION_DENIED, str(e))
 
     def Heartbeat(self, request, context) -> EmptyResponse:
         if self._validate_token(request.token, context):
-            self.register_heartbeat(request.token)
+            with self.__lock:
+                self.register_heartbeat(request.token)
 
             context.set_code(grpc.StatusCode.OK)
             return EmptyResponse()
 
     def Close(self, request, context) -> EmptyResponse:
         if self._validate_token(request.token, context):
-            self.close_connection(request.token)
+            with self.__lock:
+                self.close_connection(request.token)
 
             context.set_code(grpc.StatusCode.OK)
             return EmptyResponse()
 
     def RequestModel(self, request, context) -> mila_pb2.Model:
         if self._validate_token(request.token, context):
+            with self.__lock:
+                if self.should_wait_for_additional_clients():
+                    context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Waiting for more clients to join.")
 
-            if self.should_wait_for_additional_clients():
-                context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Waiting for more clients to join.")
+                self.close_registration()
+                if not self.are_more_rounds_required():
+                    context.abort(grpc.StatusCode.PERMISSION_DENIED, "All rounds have been completed. Closing session.")
 
-            self.close_registration()
-            if not self.are_more_rounds_required():
-                context.abort(grpc.StatusCode.PERMISSION_DENIED, "All rounds have been completed. Closing session.")
+                if not self.set_client_status_to_awaiting_response(request.token):
+                    context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Next round is not available yet.")
 
-            if not self.set_client_status_to_awaiting_response(request.token):
-                context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, "Next round is not available yet.")
+                client = self._registry[request.token]
+                logging.info("[{}] Sending Model (round={})".format(client, client.round))
+                json_configuration = self.get_configuration()
+                latest_checkpoint = self.get_latest_checkpoint()
 
-            client = self._registry[request.token]
-            logging.info("[{}] Sending Model (round={})".format(client, client.round))
-
-            return mila_pb2.Model(json_configuration=self.get_configuration(), latest_checkpoint=self.get_latest_checkpoint())
+            return mila_pb2.Model(json_configuration=json_configuration, latest_checkpoint=latest_checkpoint)
 
     def SendCheckpoint(self, request, context) -> EmptyResponse:
         if self._validate_token(request.token, context):
@@ -83,6 +99,7 @@ class GrpcServicer(ServerManager, mila_pb2_grpc.MilaServicer):
 
 
     def get_client_filename_for_current_round(self, client: Participant):
+        safe_ip = client.ip_address.replace(".", "_").replace(":", "_")
         return "{}/{}.{}.{}.remote".format(
-            self._config.save_path, client.name, client.ip_address.replace(".", "_"), self._current_round
+            self._config.save_path, client.name, safe_ip, self._current_round
         )

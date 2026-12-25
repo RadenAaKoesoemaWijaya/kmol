@@ -445,7 +445,10 @@ class Executor(AbstractExecutor):
             if "ligand_gd" in results:
                 results[f"{label}_ligand_gd"] = results["ligand_gd"][:, i]
                 columns.append(f"{label}_ligand_gd")
-            columns += self._config.prediction_additional_columns
+
+        for col_name in self._config.prediction_additional_columns:
+            if col_name not in columns:
+                columns.append(col_name)
 
         if "likelihood_ratio" in results:
             results["likelihood_ratio"] = results["likelihood_ratio"].flatten()

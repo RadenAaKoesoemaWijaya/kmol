@@ -1,0 +1,23 @@
+{
+    "server_type": "mila.services.servers.GrpcServer",
+    "server_manager_type": "mila.services.server_manager.GrpcServicer",
+    "grpc_configuration": {
+        "target": "0.0.0.0:8024",
+        "options": [
+            ["grpc.max_send_message_length", 104857600],
+            ["grpc.max_receive_message_length", 104857600]
+        ],
+        "use_secure_connection": false
+    },
+    "task_configuration_file": "data/configs/model/tox21_low_hw.json",
+    "aggregator_type": "mila.aggregators.PlainTorchAggregator",
+    "config_type": "kmol.core.config.Config",
+    "executor_type": "kmol.run.Executor",
+    "save_path": "data/logs/mila_low_hw/server/",
+    "rounds_count": 3,
+    "workers": 2,
+    "minimum_clients": 2,
+    "maximum_clients": 2,
+    "client_wait_time": 120,
+    "heartbeat_timeout": 300
+}

@@ -1,0 +1,19 @@
+services:
+  mila-server:
+    image: elix-kmol:lite
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.lite
+    container_name: kmol-mila-server
+    ports:
+      - "8024:8024"
+    volumes:
+      - ./data:/home/kmol/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - OMP_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
+    mem_limit: 1536m
+    cpus: "2.0"
+    command: ["mila", "server", "data/configs/mila/local_low_hw/server.json"]
+    restart: unless-stopped

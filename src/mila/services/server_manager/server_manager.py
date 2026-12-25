@@ -148,7 +148,13 @@ class ServerManager(IOManager):
         self._registry[token].awaiting_response = False
 
     def are_all_updates_received(self) -> bool:
-        for client in self._registry.values():
+        alive_clients = [
+            client for client in self._registry.values() if client.is_alive(self._config.heartbeat_timeout)
+        ]
+        if not alive_clients:
+            return False
+
+        for client in alive_clients:
             if client.awaiting_response or client.round != self._current_round:
                 return False
 
@@ -158,6 +164,10 @@ class ServerManager(IOManager):
         logging.info("Start aggregation (round={})".format(self._current_round))
 
         checkpoint_paths = self.get_clients_model_path_for_current_round()
+        if not checkpoint_paths:
+            logging.warning("Skipping aggregation (round={}): no alive client checkpoints found.".format(self._current_round))
+            return
+
         save_path = "{}/{}.aggregate.pt".format(self._config.save_path, self._current_round)
 
         aggregator: Type[AbstractAggregator] = self._reflect(self._config.aggregator_type)

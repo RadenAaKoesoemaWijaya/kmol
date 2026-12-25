@@ -7,13 +7,22 @@ from functools import wraps
 from pathlib import Path
 import pytz
 
-from boxsdk import JWTAuth, Client, BoxAPIException
+from typing import Any
 
-from boxsdk import Client, user, folder, file
+try:
+    from boxsdk import JWTAuth, Client, BoxAPIException
+    from boxsdk import user, folder, file
 
-Folder = folder.Folder
-User = user.User
-File = file.File
+    Folder = folder.Folder
+    User = user.User
+    File = file.File
+except ImportError:
+    JWTAuth = None
+    Client = None
+    BoxAPIException = Exception
+    Folder = Any
+    User = Any
+    File = Any
 
 from kmol.core.logger import LOGGER as logging
 from mila.configs import BoxConfiguration

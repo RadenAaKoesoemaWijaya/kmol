@@ -7,8 +7,6 @@ RUN \
   /bin/echo 'Acquire::http::No-Cache "true";' > /etc/apt/apt.conf.d/docker-no-cache &&\
   /bin/echo 'Apt::Install-Recommends "false";' > /etc/apt/apt.conf.d/docker-no-recommends
 
-RUN /bin/sed -i 's/ main$/ main contrib non-free/g' /etc/apt/sources.list
-
 ARG TIMEZONE="Asia/Tokyo"
 RUN \
   /usr/local/bin/install-packages.sh tzdata &&\
@@ -40,7 +38,7 @@ RUN /usr/local/bin/install-packages.sh wget
 RUN mkdir -p /opt/elix
 
 ARG CONDA_VERSION=25.11.0-1
-RUN bash -c '( wget -O ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh https://github.com/conda-forge/miniforge/releases/download/${CONDA_VERSION}/Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh && \
+RUN bash -c 'set -e; ( wget -O ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh https://github.com/conda-forge/miniforge/releases/download/${CONDA_VERSION}/Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh && \
     chmod 755 ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh && \
     ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh -b -p /opt/elix-inc/py-runtime && \
     rm -f ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh )'
@@ -48,7 +46,7 @@ RUN bash -c '( wget -O ./Miniforge3-${CONDA_VERSION}-Linux-x86_64.sh https://git
 COPY scripts/setup /opt/elix-inc/py-runtime/setup
 RUN chmod 755 /opt/elix-inc/py-runtime/setup
 
-RUN bash -c '( \
+RUN bash -c 'set -e; ( \
  eval "$(/opt/elix-inc/py-runtime/setup)"; \
  enable-conda; \
  conda config --system --set notify_outdated_conda false; \
@@ -59,6 +57,8 @@ FROM base
 
 ENV NVIDIA_VISIBLE_DEVICES=all
 ENV MPLCONFIGDIR=/home/kmol/data/.mplconfig
+ENV MAMBA_ROOT_PREFIX=/opt/elix-inc/py-runtime
+ENV MAMBA_NO_BANNER=1
 
 RUN /usr/local/bin/install-packages.sh adduser gosu wget build-essential libxml2-dev vim
 
@@ -71,21 +71,60 @@ RUN chmod 755 /opt/elix-inc/py-runtime/setup /etc/profile.d/99-conda.sh
 RUN mkdir -p /opt/envs
 
 COPY environment.yml /tmp/environment.yml
-RUN bash -c '( \
+
+# Stage 1: Core Python 3.9.17 + PyTorch 1.13.1 CUDA 11.7 + compilers (low-RAM mamba solve)
+RUN bash -c 'set -euo pipefail; \
+ /opt/elix-inc/py-runtime/bin/mamba create -p /opt/envs/kmol -y --override-channels \
+   -c pytorch -c nvidia/label/cuda-11.7.0 -c conda-forge \
+   python=3.9.17 python_abi=3.9 numpy=1.24.4 \
+   pytorch::pytorch=1.13.1 pytorch::torchvision=0.14.1 pytorch::torchaudio=0.13.1 \
+   pytorch::pytorch-cuda=11.7 pytorch::pytorch-mutex=1.0 \
+   cuda=11.7.0 cudatoolkit=11.7.0 \
+   mkl=2024.0.0 gcc=11.4.0 gxx=11.4.0 cython=0.29.33; \
+ /opt/elix-inc/py-runtime/bin/mamba clean -a -f -y'
+
+# Stage 2: PyTorch Geometric extensions
+RUN bash -c 'set -euo pipefail; \
+ /opt/elix-inc/py-runtime/bin/mamba install -p /opt/envs/kmol -y --override-channels \
+   -c pyg -c pytorch -c nvidia/label/cuda-11.7.0 -c conda-forge \
+   pyg::pyg=2.3.0 pyg::pytorch-cluster=1.6.0 pyg::pytorch-scatter=2.1.1 \
+   pyg::pytorch-sparse=0.6.16 pyg::pytorch-spline-conv=1.2.2; \
+ /opt/elix-inc/py-runtime/bin/mamba clean -a -f -y'
+
+# Stage 3: Cheminformatics & C++ libraries
+RUN bash -c 'set -euo pipefail; \
+ /opt/elix-inc/py-runtime/bin/mamba install -p /opt/envs/kmol -y --override-channels \
+   -c mordred-descriptor -c conda-forge \
+   rdkit=2022.9.4 openbabel=3.1.1 ambertools=22.0 mordred=1.2.0 \
+   networkx=2.5.1 mdanalysis libprotobuf=3.21.12; \
+ /opt/elix-inc/py-runtime/bin/mamba clean -a -f -y'
+
+# Stage 4: Pure-Python / wheel packages (avoids conda SAT solver memory spike)
+RUN bash -c 'set -euo pipefail; \
  eval "$(/opt/elix-inc/py-runtime/setup)"; \
- enable-conda; \
- conda env create -f /tmp/environment.yml; \
- rm -f /tmp/environment.yml; \
- conda clean -a -f -y )'
+ enable-conda kmol; \
+ pip install --no-cache-dir \
+   biopandas==0.4.1 cairosvg==2.5.2 captum==0.5.0 dask==2023.4.0 distributed==2023.4.0 \
+   dm-tree==0.1.6 grpcio==1.54.2 grpcio-tools==1.54.2 openpyxl==3.1.1 optuna==2.4.0 \
+   pandas==1.5.2 pyhumps==1.6.1 pytest==8.3.3 requests==2.26.0 rich==12.6.0 \
+   scikit-learn==1.2.1 typing-extensions==4.3.0 protobuf==3.20.3 matplotlib; \
+ rm -f /tmp/environment.yml'
 
 COPY scripts/run_kmol.sh /opt/elix-inc/run_kmol.sh
 COPY scripts/run_mila.sh /opt/elix-inc/run_mila.sh
 COPY scripts/run_script.sh /opt/elix-inc/run_script.sh
-RUN chmod 755 /opt/elix-inc/run_kmol.sh
-RUN chmod 755 /opt/elix-inc/run_mila.sh
-RUN chmod 755 /opt/elix-inc/run_script.sh
+RUN chmod 755 /opt/elix-inc/run_kmol.sh /opt/elix-inc/run_mila.sh /opt/elix-inc/run_script.sh
 
 RUN mkdir -p /opt/src
 ADD kmol.tar.gz /opt/src
+
+RUN bash -c 'set -euo pipefail; \
+ eval "$(/opt/elix-inc/py-runtime/setup)"; \
+ enable-conda kmol; \
+ cd /opt/src; \
+ export TORCH_CUDA_ARCH_LIST="6.0 6.1 7.0 7.5 8.0 8.6+PTX"; \
+ pip install --no-build-isolation .; \
+ cd /opt; \
+ rm -rf /opt/src'
 
 ENTRYPOINT [ "/opt/elix-inc/run_kmol.sh" ]

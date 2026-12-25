@@ -13,13 +13,23 @@ import numpy as np
 import torch
 from torch_geometric.loader.dataloader import Collater as TorchGeometricCollater
 from kmol.vendor.graphormer import collater
-import prody
 import pandas as pd
-from openbabel import openbabel
 
-from kmol.vendor.riken.intDesc.interaction_descriptor import calculate
+try:
+    import prody
+    prody.LOGGER._setverbosity("error")
+except ImportError:
+    prody = None
 
-prody.LOGGER._setverbosity("error")
+try:
+    from openbabel import openbabel
+except ImportError:
+    openbabel = None
+
+try:
+    from kmol.vendor.riken.intDesc.interaction_descriptor import calculate
+except ImportError:
+    calculate = None
 
 
 @dataclass
@@ -197,7 +207,7 @@ class IntDescRunner:
             "switch_ch_pi": switch_ch_pi,
         }
 
-    def compute_surrounding_resids(self, complex_struct: prody.AtomGroup, ligand_filter: str, distance: float):
+    def compute_surrounding_resids(self, complex_struct: Any, ligand_filter: str, distance: float):
         surroundings = complex_struct.select(
             f"protein and not (resname {ligand_filter}) and within {distance} of (resname {ligand_filter} and noh)"
         )
@@ -207,11 +217,11 @@ class IntDescRunner:
             raise ValueError(f"No residue found for the distance {distance} and the ligand provided: {ligand_filter}")
         return uniq_resid
 
-    def compute_ligand_name(self, complex_struct: prody.AtomGroup, ligand_filter: str):
+    def compute_ligand_name(self, complex_struct: Any, ligand_filter: str):
         return list(set(complex_struct.select(f"resname {ligand_filter}").getResnames().tolist()))
 
     def prepare_molecular_select(
-        self, complex_struct: prody.AtomGroup, ligand_filter: str, distance: float, solvent_name: str, output_dir: str
+        self, complex_struct: Any, ligand_filter: str, distance: float, solvent_name: str, output_dir: str
     ) -> Path:
 
         param = {
@@ -238,7 +248,7 @@ class IntDescRunner:
     def run(
         self,
         mol2_filepath: str,
-        complex_struct: prody.AtomGroup,
+        complex_struct: Any,
         ligand_filter: str,
         distance: float,
         solvent_name: str,

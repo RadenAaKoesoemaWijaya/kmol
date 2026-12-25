@@ -161,12 +161,23 @@ class PredictionProcessor:
     def compute_statistics(
         cls,
         metrics: Namespace,
-        statistics: Iterable[Callable] = (np.min, np.max, np.mean, np.median, np.std),
+        statistics: Iterable[Callable] = (np.nanmin, np.nanmax, np.nanmean, np.nanmedian, np.nanstd),
     ) -> Namespace:
+        nan_safe_map = {
+            np.min: np.nanmin,
+            np.max: np.nanmax,
+            np.mean: np.nanmean,
+            np.median: np.nanmedian,
+            np.std: np.nanstd,
+        }
         results = defaultdict(list)
         for name, values in vars(metrics).items():
             for statistic in statistics:
-                results[name].append(statistic(values))
+                safe_stat = nan_safe_map.get(statistic, statistic)
+                try:
+                    results[name].append(safe_stat(values))
+                except (ValueError, TypeError):
+                    results[name].append(statistic(values))
 
         return Namespace(**results)
 

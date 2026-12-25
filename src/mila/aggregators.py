@@ -76,6 +76,9 @@ class BenchmarkedTorchAggregator(AbstractAggregator):
         return getattr(module, class_name)
 
     def run(self, checkpoint_paths: List[str], save_path: str) -> None:
+        if not checkpoint_paths:
+            raise ValueError("Cannot aggregate an empty list of checkpoints.")
+
         output = OrderedDict()
 
         weights = []
@@ -88,19 +91,29 @@ class BenchmarkedTorchAggregator(AbstractAggregator):
 
             weights.append(np.mean(getattr(results, self._target_metric)))
 
-        weights = np.array(weights) / sum(weights)
-        if self._minimized_metric:
-            weights = 1 - weights
+        weights = np.array(weights, dtype=float)
+        if len(weights) == 1:
+            weights = np.array([1.0], dtype=float)
+        elif np.sum(weights) == 0:
+            weights = np.ones(len(weights), dtype=float) / len(weights)
+        else:
+            weights = weights / np.sum(weights)
+            if self._minimized_metric:
+                weights = 1.0 - weights
+                weights = weights / np.sum(weights)
 
         for client_id, checkpoint_path in enumerate(checkpoint_paths):
             state = torch.load(checkpoint_path, map_location=torch.device("cpu"))
             model: OrderedDict = state["model"]
 
             for key, value in model.items():
+                weighted_value = value * weights[client_id]
+                if not value.is_floating_point():
+                    weighted_value = weighted_value.to(value.dtype)
                 if key not in output:
-                    output[key] = value * weights[client_id]
+                    output[key] = weighted_value
                 else:
-                    output[key] += value * weights[client_id]
+                    output[key] += weighted_value
 
         output = {"model": output}
         torch.save(output, save_path)

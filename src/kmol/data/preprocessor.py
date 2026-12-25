@@ -150,14 +150,14 @@ class OnlinePreprocessor(AbstractPreprocessor):
         for i, f in enumerate(self._featurizers):
             if getattr(f, "_should_cache") and hasattr(f, "compute_unique_dataset_to_cache"):
                 func = partial(run_f, f)
-                dataset = f.compute_unique_dataset_to_cache(dataset)
+                unique_dataset = f.compute_unique_dataset_to_cache(dataset)
 
                 result = self._cache_manager.execute_cached_operation(
                     processor=func,
                     clear_cache=self._config.clear_cache,
-                    arguments={"dataset": deepcopy(dataset)},
+                    arguments={"dataset": deepcopy(unique_dataset)},
                     cache_key={
-                        "unique_data": sorted([sample.inputs[f._inputs[0]] for sample in dataset]),
+                        "unique_data": sorted([sample.inputs[f._inputs[0]] for sample in unique_dataset]),
                         "featurizer": self._config.featurizers[i],
                     },
                 )
@@ -201,9 +201,9 @@ class OnlinePreprocessor(AbstractPreprocessor):
 
         if any([type(a.aug_dataset) == list for a in self._static_augmentations]):
             dataset = dataset.get_all()
-        for dataset in [a.aug_dataset for a in self._static_augmentations]:
-            if type(dataset) == list:
-                dataset = dataset + a.aug_dataset
+        for aug_dataset in [a.aug_dataset for a in self._static_augmentations]:
+            if type(aug_dataset) == list:
+                dataset = dataset + aug_dataset
         return dataset
 
 

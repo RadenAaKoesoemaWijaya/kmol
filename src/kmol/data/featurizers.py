@@ -19,9 +19,19 @@ from torch.utils.data import Subset
 from rdkit import Chem
 from torch_geometric.data import Data as TorchGeometricData
 from scipy.stats import bernoulli
-from openbabel import openbabel, pybel
-import prody
 import torch
+
+try:
+    from openbabel import openbabel, pybel
+except ImportError:
+    openbabel = None
+    pybel = None
+
+try:
+    import prody
+    prody.LOGGER._setverbosity("error")
+except ImportError:
+    prody = None
 
 from kmol.data.resources import DataPoint, IntDescRunner, AntechamberRunner, PDBtoMol2Converter, Mol2Processor
 from kmol.data.loaders import ListLoader
@@ -29,18 +39,29 @@ from kmol.core.exceptions import FeaturizationError
 from kmol.core.helpers import SuperFactory
 from kmol.core.logger import LOGGER as logger
 from kmol.model.architectures import AlphaFold
-from kmol.vendor.openfold.data import templates, data_pipeline, feature_pipeline
-from kmol.vendor.openfold.config import model_config
-from kmol.vendor.openfold.utils.tensor_utils import tensor_tree_map
+
+try:
+    from kmol.vendor.openfold.data import templates, data_pipeline, feature_pipeline
+    from kmol.vendor.openfold.config import model_config
+    from kmol.vendor.openfold.utils.tensor_utils import tensor_tree_map
+except ImportError:
+    templates = None
+    data_pipeline = None
+    feature_pipeline = None
+    model_config = None
+    tensor_tree_map = None
+
 import requests
 import time
 from kmol.core.helpers import Timer
 
-import algos
+try:
+    import algos
+except ImportError:
+    algos = None
 
 [l.setLevel(logging.WARNING) for l in logging.root.handlers]
 logging.getLogger("kmol.vendor.riken.intDesc").setLevel(logging.ERROR)
-prody.LOGGER._setverbosity("error")
 
 
 class AbstractFeaturizer(metaclass=ABCMeta):
@@ -972,7 +993,7 @@ class IntdescFeaturizer(AbstractFeaturizer):
             mol2_path=str(mol2_filepath),
         )
 
-    def compute_intdesc(self, pdb_path: str, mol2_filepath: str, complex_struct: prody.AtomGroup) -> pd.DataFrame:
+    def compute_intdesc(self, pdb_path: str, mol2_filepath: str, complex_struct: Any) -> pd.DataFrame:
         """
         Computes interaction descriptors for a given molecular complex.
         Parameters:
@@ -1016,7 +1037,7 @@ class IntdescFeaturizer(AbstractFeaturizer):
 
         return mol2_filepath
 
-    def filter_protein_atom_of_interest(self, complex_struct: prody.AtomGroup, intdesc: pd.DataFrame) -> List:
+    def filter_protein_atom_of_interest(self, complex_struct: Any, intdesc: pd.DataFrame) -> List:
         """
         Recursively parse the protein graph from the lp interaction protein atom
         only adding protein atom in the cutoff distance.
@@ -1184,7 +1205,7 @@ class AtomTypeExtensionFeaturizer(AbstractFeaturizer):
 
         return data
 
-    def compute_ligand_atom_types(self, pdb_path: str, complex_struct: prody.AtomGroup) -> Dict[str, np.ndarray]:
+    def compute_ligand_atom_types(self, pdb_path: str, complex_struct: Any) -> Dict[str, np.ndarray]:
         """
         Compute the atom types for the ligand in a given PDB file.
         Parameters:
@@ -1214,7 +1235,7 @@ class AtomTypeExtensionFeaturizer(AbstractFeaturizer):
             ligand_at = {}
         return ligand_at
 
-    def file_preparation(self, pdb_filepath: Path, complex_struct: prody.AtomGroup) -> str:
+    def file_preparation(self, pdb_filepath: Path, complex_struct: Any) -> str:
         """Remove element that make antechamber fail and remove bonds."""
         ligand = complex_struct.select(f"resname {self.ligand_filter}")
         ligand = ligand.copy()
@@ -1299,13 +1320,16 @@ class ExternalApiFeaturizer(AbstractFeaturizer):
         self.timer = Timer()
 
     def _process(self, data: str, entry: DataPoint) -> float:
+        from urllib.parse import quote
+
         self._update_timestamps()
         smiles = data
         try:
-            endpoint = self.url.replace("{smiles}", smiles)
+            encoded_smiles = quote(smiles, safe="")
+            endpoint = self.url.replace("{smiles}", encoded_smiles)
             data_payload = {self.smiles_parameter_name: smiles} if self.smiles_parameter_name else None
-            
-            response = requests.request(method=self.method, url=endpoint, data=data_payload)
+
+            response = requests.request(method=self.method, url=endpoint, data=data_payload, timeout=(5, 30))
             if response.status_code == 200:
                 try:
                     return float(response.text)

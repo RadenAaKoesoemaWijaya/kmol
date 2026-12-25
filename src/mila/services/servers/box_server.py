@@ -41,6 +41,8 @@ class BoxServer(AbstractServer):
             while not servicer._is_aggregate_ready():
                 if servicer.get_clients_count() == 0:
                     logging.warning("There are no more client connected, ending the training")
+                    servicer.create_end_training_file(msg="No clients connected")
+                    return
                 sleep(3)
 
             logging.info(f"Client Round {servicer._current_round} finished, downloading model")

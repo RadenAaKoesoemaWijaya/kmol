@@ -320,24 +320,30 @@ class Predictor(AbstractExecutor):
             if self.config.probe_layer is not None:
                 self.set_hook_probe()
 
-            payload = Namespace(data=batch.inputs, extras=[], loss_type=self.config.criterion["type"])
-            EventManager.dispatch_event("before_predict", payload=payload)
+            try:
+                payload = Namespace(data=batch.inputs, extras=[], loss_type=self.config.criterion["type"])
+                EventManager.dispatch_event("before_predict", payload=payload)
 
-            if self.config.inference_mode == "mc_dropout":
-                outputs = self.network.mc_dropout(
-                    batch.inputs,
-                    dropout_prob=self.config.mc_dropout_probability,
-                    n_iter=self.config.mc_dropout_iterations,
-                    loss_type=self.config.criterion["type"],
-                )
-            else:
-                outputs = self.network(payload.data, *payload.extras)
+                if self.config.inference_mode == "mc_dropout":
+                    outputs = self.network.mc_dropout(
+                        batch.inputs,
+                        dropout_prob=self.config.mc_dropout_probability,
+                        n_iter=self.config.mc_dropout_iterations,
+                        loss_type=self.config.criterion["type"],
+                    )
+                else:
+                    outputs = self.network(payload.data, *payload.extras)
 
-            if isinstance(outputs, torch.Tensor):
-                outputs = {"logits": outputs}
+                if isinstance(outputs, torch.Tensor):
+                    outputs = {"logits": outputs}
 
-            if self.probe is not None:
-                outputs["hidden_layer"] = self.probe.get_probe()
+                if self.probe is not None:
+                    outputs["hidden_layer"] = self.probe.get_probe()
+            finally:
+                if self.probe is not None:
+                    if self.probe.hook is not None:
+                        self.probe.hook.remove()
+                    self.probe = None
 
             payload = Namespace(features=batch, **outputs)
             EventManager.dispatch_event("after_predict", payload=payload)
@@ -497,8 +503,14 @@ class LearningRareFinder(Trainer, LRFinder):
         logging.info(
             "Learning rate search finished. The value below in an indication see the graph in the output directory for analysis"
         )
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
         self.plot(log_lr=True, skip_start=0, skip_end=2)
         plt.savefig(Path(self.config.output_path) / "lr_finder_results.png")
+        plt.close()
         with open(Path(self.config.output_path) / "history.json", "w") as file:
             json.dump(self.history, file)
 
@@ -509,6 +521,8 @@ class LearningRareFinder(Trainer, LRFinder):
 
         if self.SMOOTHING_FACTOR > 0:
             smooth_loss = self.SMOOTHING_FACTOR * loss + (1 - self.SMOOTHING_FACTOR) * self.history["loss"][-1]
+        else:
+            smooth_loss = loss
         if smooth_loss < self.best_loss:
             self.best_loss = smooth_loss
 

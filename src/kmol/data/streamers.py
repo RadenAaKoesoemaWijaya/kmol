@@ -5,6 +5,7 @@ from enum import Enum
 from functools import partial, reduce
 from typing import List, Dict, Union
 
+import torch
 from torch.utils.data import DataLoader, Subset
 
 from kmol.data.preprocessor import AbstractPreprocessor, OnlinePreprocessor
@@ -93,7 +94,7 @@ class GeneralStreamer(AbstractStreamer):
             shuffle=shuffle,
             num_workers=self._config.num_workers,
             drop_last=self._config.drop_last_batch,
-            pin_memory=True,
+            pin_memory=torch.cuda.is_available() and self._config.use_cuda,
         )
 
         return LoadedContent(

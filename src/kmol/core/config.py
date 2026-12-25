@@ -12,7 +12,6 @@ import sys
 import importlib.util
 
 import torch
-from openbabel import pybel
 from mila.factories import AbstractConfiguration
 
 from kmol.core.helpers import SuperFactory
@@ -82,6 +81,7 @@ class Config(AbstractConfiguration):
     static_augmentations: List[Dict[str, Any]] = None
     custom_featurizers: List[str] = field(default_factory=list)
     seed: int = 42
+    should_skip_timestamp: bool = False
 
     def should_parallelize(self) -> bool:
         return torch.cuda.is_available() and self.use_cuda and len(self.enabled_gpus) > 1
@@ -122,7 +122,8 @@ class Config(AbstractConfiguration):
             if os.path.isdir(custom_featurizer):
                 sys.path.append(custom_featurizer)
             elif os.path.isfile(custom_featurizer) and custom_featurizer.endswith(".py"):
-                spec = importlib.util.spec_from_file_location("custom_featurizer_module", custom_featurizer)
+                module_name = f"custom_featurizer_{Path(custom_featurizer).stem}_{abs(hash(os.path.abspath(custom_featurizer)))}"
+                spec = importlib.util.spec_from_file_location(module_name, custom_featurizer)
                 module = importlib.util.module_from_spec(spec)
                 sys.modules[spec.name] = module
                 spec.loader.exec_module(module)
@@ -130,7 +131,7 @@ class Config(AbstractConfiguration):
                 logging.warning(f"Could not load custom featurizer: {custom_featurizer}")
 
     def check_update_config(self):
-        if self.job_command not in ["find_best_checkpoint", "find_threshold"]:
+        if not self.should_skip_timestamp and self.job_command not in ["find_best_checkpoint", "find_threshold"]:
             self.output_path = str(Path(self.output_path) / datetime.now().strftime("%Y-%m-%d_%H-%M"))
 
         if getattr(self, "observers") is None:
@@ -151,6 +152,7 @@ class Config(AbstractConfiguration):
 
     def cloned_update(self, **kwargs) -> "Config":
         options = deepcopy(vars(self))
+        options["should_skip_timestamp"] = True
         options.update(**kwargs)
 
         return Config(**options)
