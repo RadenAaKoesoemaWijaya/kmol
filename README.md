@@ -101,6 +101,35 @@ Dependensi opsional yang berat (`openbabel`, `prody`, `openfold`, `algos`, `dask
 
    *(Untuk membuat ulang stub protobuf/gRPC untuk `protobuf 4.x`, jalankan `python -m grpc_tools.protoc` terhadap `src/mila/protocol_buffers/mila.proto` dan pertahankan import relatif `from . import mila_pb2 as mila__pb2` di `mila_pb2_grpc.py`.)*
 
+### Menjalankan di Windows (PowerShell)
+
+Contoh perintah di README ini memakai bash (`make`, `$(id -u)`, `./data`). Di **PowerShell** perintah `make` tidak tersedia dan syntax `$(...)` tidak berlaku. Gunakan perintah Docker langsung berikut (dari root repo `C:\kmol`):
+
+```powershell
+# Build image ringan (sekali saja)
+docker build -f docker/Dockerfile.lite -t elix-kmol:lite docker
+
+# Jalankan server FL di background
+docker compose up -d
+
+# Training lokal (CPU)
+docker run --rm --memory=1536m --cpus=2 -v "${PWD}/data:/home/kmol/data" elix-kmol:lite kmol train data/configs/model/tox21_low_hw.json
+
+# Client federated — jalankan di terminal terpisah, 2x
+docker run --rm --network kmol_default --memory=1536m --cpus=2 -v "${PWD}/data:/home/kmol/data" elix-kmol:lite mila client data/configs/mila/local_low_hw/client1_net.json
+docker run --rm --network kmol_default --memory=1536m --cpus=2 -v "${PWD}/data:/home/kmol/data" elix-kmol:lite mila client data/configs/mila/local_low_hw/client2_net.json
+
+# Utilitas
+docker compose ps
+docker compose logs -f
+docker compose down
+```
+
+> **Catatan penting untuk Windows:**
+> - Jangan gunakan `--gpus=all` — image `elix-kmol:lite` adalah CPU-only.
+> - Image CUDA penuh `elix-kmol:<versi>` hanya bisa di-build lewat `make build-docker` di Linux + GPU; di Windows pakai `elix-kmol:lite`.
+> - Client FL di container wajib memakai `--network kmol_default` dan config `*_net.json` (target `mila-server:8024`), karena `127.0.0.1` di dalam container menunjuk ke container itu sendiri.
+
 ## Cara pakai kMoL
 
 Semua eksperimen dijalankan lewat **file konfigurasi (JSON)**.
