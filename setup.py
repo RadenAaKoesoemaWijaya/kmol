@@ -2,7 +2,6 @@ import os
 import shutil
 
 from setuptools import setup, Extension
-import numpy
 
 lite_mode = os.environ.get("KMOL_LITE", "0") == "1"
 modules = []
@@ -48,6 +47,7 @@ if not lite_mode:
 
     try:
         from Cython.Build import cythonize
+        import numpy
 
         graphormer = Extension("algos", ["src/kmol/vendor/graphormer/algos.pyx"], include_dirs=[numpy.get_include()])
         graphormer.define_macros += [("NPY_NO_DEPRECATED_API", "NPY_1_7_API_VERSION")]

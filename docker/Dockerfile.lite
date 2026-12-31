@@ -16,19 +16,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /opt/kmol
 
-COPY requirements-lite.txt /tmp/requirements-lite.txt
+COPY docker/requirements-lite.txt /tmp/requirements-lite.txt
 RUN pip install --no-cache-dir -r /tmp/requirements-lite.txt && rm -f /tmp/requirements-lite.txt
 
 RUN pip install --no-cache-dir --no-deps -f https://data.pyg.org/whl/torch-1.13.0+cpu.html torch-scatter==2.1.1
 
-COPY kmol.tar.gz /tmp/kmol.tar.gz
-RUN mkdir -p /opt/src \
-    && tar -xzf /tmp/kmol.tar.gz -C /opt/src \
-    && rm -f /tmp/kmol.tar.gz \
-    && cd /opt/src \
-    && KMOL_LITE=1 pip install --no-cache-dir --no-deps --no-build-isolation . \
-    && cd /opt/kmol \
-    && rm -rf /opt/src
+COPY pyproject.toml setup.cfg setup.py LICENSE.txt README.md /opt/src/
+COPY src /opt/src/src
+RUN KMOL_LITE=1 pip install --no-cache-dir /opt/src
 
 WORKDIR /home/kmol
 

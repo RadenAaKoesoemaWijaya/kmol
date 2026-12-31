@@ -71,7 +71,7 @@ class Executor(AbstractExecutor):
 
         except Exception as e:
             logging.error("[Trial Failed] {}".format(e))
-            return 0.0
+            raise
 
     def train(self):
         if self._config.subset:

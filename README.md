@@ -52,18 +52,18 @@ docker run --rm -ti --gpus=all -e KMOL_UID=$(id -u) -e KMOL_GID=$(id -g) -v ./da
 Untuk development lokal atau mesin dengan hardware terbatas (RAM kecil / memori Docker ≤ 4 GB, tanpa CUDA), kMoL menyediakan image CPU ringan (`elix-kmol:lite`) berbasis `python:3.9.17-slim`, `torch==1.13.1+cpu`, dan `torch-scatter==2.1.1+pt113cpu` (±434 MB terkompresi / ±1.99 GB di disk).
 Dependensi opsional yang berat (`openbabel`, `prody`, `openfold`, `algos`, `dask`, `intDesc`, `boxsdk`) dilewati/dimuat secara lazy saat `KMOL_LITE=1`.
 
-> **Catatan soal `localhost`:** kMoL adalah library CLI/ML — tidak ada web UI atau HTTP server. Satu-satunya layanan jaringan di `localhost` adalah **server Federated Learning MiLa berbasis gRPC** di port **`localhost:8024`**.
+> **Catatan soal `localhost`:** kMoL adalah library CLI/ML — tidak ada web UI atau HTTP server. Satu-satunya layanan jaringan lokal adalah **server Federated Learning MiLa berbasis gRPC** di port **`localhost:8024`**. Docker Compose hanya memublikasikan port ke loopback host; jangan membuka port tersebut ke jaringan publik tanpa mengonfigurasi TLS dan kontrol akses.
 
 1. **Build image ringan:**
    ```bash
-   docker build -f docker/Dockerfile.lite -t elix-kmol:lite docker
+   docker build -f docker/Dockerfile.lite -t elix-kmol:lite .
    ```
 
-2. **Ekstrak dataset contoh (jika `data/datasets/` belum diekstrak):**
+2. **Siapkan dataset smoke test CPU** (tanpa mengekstrak seluruh arsip dataset):
    ```powershell
-   # PowerShell (Windows)
-   Expand-Archive -Path data/datasets.zip -DestinationPath data/ -Force
+   py -3 scripts\create_tox21_smoke_dataset.py data\datasets.zip data\datasets\tox21_mini.csv
    ```
+   Perintah ini mengekstrak hanya CSV Tox21 dan membuat sampel 64 baris yang dipakai preset smoke test.
 
 3. **Jalankan server MiLa gRPC ringan di `localhost:8024` (via Docker Compose):**
    ```bash
@@ -107,7 +107,10 @@ Contoh perintah di README ini memakai bash (`make`, `$(id -u)`, `./data`). Di **
 
 ```powershell
 # Build image ringan (sekali saja)
-docker build -f docker/Dockerfile.lite -t elix-kmol:lite docker
+docker build -f docker/Dockerfile.lite -t elix-kmol:lite .
+
+# Siapkan dataset smoke test (64 baris) dari arsip
+py -3 scripts\create_tox21_smoke_dataset.py data\datasets.zip data\datasets\tox21_mini.csv
 
 # Jalankan server FL di background
 docker compose up -d

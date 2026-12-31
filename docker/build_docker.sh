@@ -10,7 +10,7 @@ tar \
     --exclude='__pycache__' \
     --exclude='*.so' \
     -cf docker/kmol.tar.gz \
-    LICENSE.txt pyproject.toml setup.cfg setup.py ./src
+    LICENSE.txt README.md pyproject.toml setup.cfg setup.py ./src
 
 KMOL_VERSION=$(grep '^version *= *' setup.cfg | sed 's/^version *= *\([0-9.]*\)/\1/' | tr -d '\r')
 
