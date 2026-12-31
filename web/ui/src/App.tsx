@@ -66,45 +66,58 @@ function StatusBadge({ status }: { status: Run["status"] }) {
   );
 }
 
+function progressLabel(run: Run) {
+  if (run.job !== "train") return "—";
+  return `${run.progress.epoch}/${run.progress.total_epochs} epoch`;
+}
+
 function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [preset, setPreset] = useState<Preset | null>(null);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
+  const [activeSection, setActiveSection] = useState(() => window.location.hash || "#overview");
   const [job, setJob] = useState<Job>("train");
   const [checkpointPath, setCheckpointPath] = useState("");
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const [logText, setLogText] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [connectionError, setConnectionError] = useState("");
+  const error = actionError || connectionError;
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (options: { refreshCatalog?: boolean; clearError?: boolean } = {}) => {
     try {
-      const [nextHealth, nextPresets, nextCheckpoints, nextRuns] = await Promise.all([
-        api.health(),
-        api.presets(),
-        api.checkpoints(),
-        api.runs(),
-      ]);
+      const [nextHealth, nextRuns] = await Promise.all([api.health(), api.runs()]);
       setHealth(nextHealth);
-      setPreset(nextPresets[0] ?? null);
-      setCheckpoints(nextCheckpoints);
       setRuns(nextRuns);
-      setError("");
       setSelectedRunId((current) => current ?? nextRuns.find((run) => activeStatuses.has(run.status))?.run_id ?? null);
+      setConnectionError("");
+      if (options.refreshCatalog) {
+        const [nextPresets, nextCheckpoints] = await Promise.all([api.presets(), api.checkpoints()]);
+        setPreset(nextPresets[0] ?? null);
+        setCheckpoints(nextCheckpoints);
+      }
+      if (options.clearError) setActionError("");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Tidak dapat menghubungi backend kMoL.");
+      setConnectionError(reason instanceof Error ? reason.message : "Tidak dapat menghubungi backend kMoL.");
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void refresh();
+    void refresh({ refreshCatalog: true });
     const timer = window.setInterval(() => void refresh(), 2500);
     return () => window.clearInterval(timer);
   }, [refresh]);
+
+  useEffect(() => {
+    const updateActiveSection = () => setActiveSection(window.location.hash || "#overview");
+    window.addEventListener("hashchange", updateActiveSection);
+    return () => window.removeEventListener("hashchange", updateActiveSection);
+  }, []);
 
   const selectedRun = useMemo(
     () => runs.find((run) => run.run_id === selectedRunId) ?? null,
@@ -124,7 +137,7 @@ function App() {
     });
     source.addEventListener("status", () => {
       source.close();
-      void refresh();
+      void refresh({ refreshCatalog: true });
     });
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED) source.close();
@@ -134,14 +147,14 @@ function App() {
 
   async function startRun() {
     setBusy(true);
-    setError("");
+    setActionError("");
     try {
       const run = await api.start(job, canChooseCheckpoint ? checkpointPath : undefined);
       setSelectedRunId(run.run_id);
       setLogText("");
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Eksperimen tidak dapat dimulai.");
+      setActionError(reason instanceof Error ? reason.message : "Eksperimen tidak dapat dimulai.");
     } finally {
       setBusy(false);
     }
@@ -149,12 +162,12 @@ function App() {
 
   async function cancelRun() {
     if (!selectedRun) return;
-    setError("");
+    setActionError("");
     try {
       await api.cancel(selectedRun.run_id);
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Run tidak dapat dibatalkan.");
+      setActionError(reason instanceof Error ? reason.message : "Run tidak dapat dibatalkan.");
     }
   }
 
@@ -180,28 +193,27 @@ function App() {
           </span>
         </a>
 
-        <div className="workspace-switch">
+        <div className="workspace-switch" role="group" aria-label="Workspace aktif">
           <span className="workspace-avatar">K</span>
           <span className="workspace-name">
             <strong>Local workspace</strong>
             <small>Personal environment</small>
           </span>
-          <ChevronDown size={15} />
         </div>
 
         <p className="nav-label">WORKSPACE</p>
         <nav className="side-nav" aria-label="Navigasi utama">
-          <a className="nav-item active" href="#overview">
+          <a className={`nav-item ${activeSection === "#overview" ? "active" : ""}`} href="#overview" aria-current={activeSection === "#overview" ? "location" : undefined}>
             <Activity size={17} /> Overview
           </a>
-          <a className="nav-item" href="#experiments">
+          <a className={`nav-item ${activeSection === "#experiments" ? "active" : ""}`} href="#experiments" aria-current={activeSection === "#experiments" ? "location" : undefined}>
             <FlaskConical size={17} /> Eksperimen
             <span className="nav-count">{runs.length}</span>
           </a>
-          <a className="nav-item" href="#datasets">
+          <a className={`nav-item ${activeSection === "#datasets" ? "active" : ""}`} href="#datasets" aria-current={activeSection === "#datasets" ? "location" : undefined}>
             <Database size={17} /> Dataset
           </a>
-          <a className="nav-item" href="#federated">
+          <a className={`nav-item ${activeSection === "#federated" ? "active" : ""}`} href="#federated" aria-current={activeSection === "#federated" ? "location" : undefined}>
             <Radio size={17} /> Federated learning
           </a>
         </nav>
@@ -225,7 +237,7 @@ function App() {
           <div className="breadcrumbs"><span>Workspace</span><span className="crumb-slash">/</span><strong>Overview</strong></div>
           <div className="topbar-actions">
             <span className="local-indicator"><span /> LOCAL ONLY</span>
-            <button className="icon-button" title="Muat ulang status" onClick={() => void refresh()}>
+            <button className="icon-button" title="Muat ulang status" onClick={() => void refresh({ refreshCatalog: true, clearError: true })}>
               <RefreshCw size={16} />
             </button>
             <span className="user-avatar">A</span>
@@ -246,7 +258,7 @@ function App() {
             <div className="alert alert-error" role="alert">
               <TriangleAlert size={18} />
               <span>{error}</span>
-              <button className="icon-button alert-close" onClick={() => setError("")} aria-label="Tutup pesan"><X size={15} /></button>
+              <button className="icon-button alert-close" onClick={() => { setActionError(""); setConnectionError(""); }} aria-label="Tutup pesan"><X size={15} /></button>
             </div>
           )}
 
@@ -397,7 +409,7 @@ function App() {
                 <div className="section-eyebrow">AKTIVITAS WORKSPACE</div>
                 <h2>Eksperimen terbaru <span className="runs-count">{runs.length}</span></h2>
               </div>
-              <button className="text-button" onClick={() => void refresh()}><RefreshCw size={14} /> Refresh</button>
+              <button className="text-button" onClick={() => void refresh({ refreshCatalog: true, clearError: true })}><RefreshCw size={14} /> Refresh</button>
             </div>
 
             <div className="runs-table-wrap">
@@ -412,16 +424,26 @@ function App() {
                     <tr
                       key={run.run_id}
                       className={`run-row ${selectedRunId === run.run_id ? "run-selected" : ""}`}
+                      tabIndex={0}
+                      aria-selected={selectedRunId === run.run_id}
                       onClick={() => setSelectedRunId(run.run_id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedRunId(run.run_id);
+                        }
+                      }}
                     >
                       <td><span className={`run-type-icon type-${run.job}`}><FlaskConical size={15} /></span><span className="run-name"><strong>{run.job[0].toUpperCase() + run.job.slice(1)} Tox21</strong><small>RUN-{shortId(run.run_id)}</small></span></td>
                       <td><span className="preset-cell">Tox21 CPU mini</span></td>
                       <td><StatusBadge status={run.status} /></td>
                       <td>
-                        <span className="progress-cell">
-                          <span className="progress-track"><i style={{ width: `${run.status === "succeeded" ? 100 : Math.min(100, run.progress.epoch / Math.max(1, run.progress.total_epochs) * 100)}%` }} /></span>
-                          <small>{run.progress.epoch}/{run.progress.total_epochs} epoch</small>
-                        </span>
+                        {run.job === "train" ? (
+                          <span className="progress-cell">
+                            <span className="progress-track"><i style={{ width: `${run.status === "succeeded" ? 100 : Math.min(100, run.progress.epoch / Math.max(1, run.progress.total_epochs) * 100)}%` }} /></span>
+                            <small>{progressLabel(run)}</small>
+                          </span>
+                        ) : <small className="progress-not-applicable">{progressLabel(run)}</small>}
                       </td>
                       <td className="time-cell">{formatTime(run.created_at)}</td>
                       <td><ArrowUpRight size={15} className="row-arrow" /></td>
@@ -450,8 +472,8 @@ function App() {
                   {activeStatuses.has(selectedRun.status) && <span className="cursor-block"> </span>}
                 </pre>
                 <div className="detail-foot">
-                  <span><span className="console-dot" /> LIVE OUTPUT</span>
-                  <span>{selectedRun.progress.epoch} / {selectedRun.progress.total_epochs} epoch</span>
+                  <span><span className="console-dot" /> {activeStatuses.has(selectedRun.status) ? "LIVE OUTPUT" : "RUN OUTPUT"}</span>
+                  <span>{selectedRun.job === "train" ? progressLabel(selectedRun) : "Progres epoch tidak berlaku"}</span>
                 </div>
               </div>
             )}

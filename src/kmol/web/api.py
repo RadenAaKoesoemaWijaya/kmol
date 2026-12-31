@@ -263,11 +263,8 @@ class RunManager:
                 self._cancelled.discard(run_id)
         return self.get_run(run_id)
 
-    def get_run(self, run_id):
-        with self._connect() as connection:
-            row = connection.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
-        if row is None:
-            raise KeyError(run_id)
+    @staticmethod
+    def _serialize_run(row):
         run = dict(row)
         run["log_path"] = None
         run["config_path"] = None
@@ -277,12 +274,19 @@ class RunManager:
         }
         return run
 
+    def get_run(self, run_id):
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+        if row is None:
+            raise KeyError(run_id)
+        return self._serialize_run(row)
+
     def list_runs(self):
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT run_id FROM runs ORDER BY created_at DESC LIMIT 50"
+                "SELECT * FROM runs ORDER BY created_at DESC LIMIT 50"
             ).fetchall()
-        return [self.get_run(row["run_id"]) for row in rows]
+        return [self._serialize_run(row) for row in rows]
 
     def read_log(self, run_id, offset=0):
         run = self.get_run(run_id)

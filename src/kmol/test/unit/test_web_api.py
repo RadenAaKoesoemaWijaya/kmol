@@ -71,6 +71,18 @@ def test_run_logs_remove_terminal_color_codes(run_manager):
     assert b"red" in log_content
 
 
+def test_list_runs_returns_serialized_records(run_manager):
+    created = run_manager.create_run("train")
+
+    [listed] = run_manager.list_runs()
+
+    assert listed["run_id"] == created["run_id"]
+    assert listed["progress"]["total_epochs"] == 2
+    assert listed["progress"]["epoch"] in (0, 1)
+    assert listed["config_path"] is None
+    assert listed["log_path"] is None
+
+
 def test_checkpoint_must_stay_inside_data_directory(run_manager, tmp_path):
     outside_checkpoint = tmp_path / "outside.pt"
     outside_checkpoint.write_bytes(b"not-a-checkpoint")
