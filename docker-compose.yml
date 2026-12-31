@@ -17,3 +17,31 @@ services:
     cpus: "2.0"
     command: ["mila", "server", "data/configs/mila/local_low_hw/server.json"]
     restart: unless-stopped
+
+  kmol-web:
+    image: elix-kmol:lite
+    container_name: kmol-web
+    depends_on:
+      mila-server:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8010:8000"
+    volumes:
+      - ./data:/home/kmol/data
+    environment:
+      - PYTHONUNBUFFERED=1
+      - OMP_NUM_THREADS=2
+      - MKL_NUM_THREADS=2
+      - KMOL_REPO_ROOT=/home/kmol
+      - KMOL_DATA_DIR=/home/kmol/data
+      - KMOL_MILA_TARGET=mila-server:8024
+    mem_limit: 1536m
+    cpus: "2.0"
+    command: ["python", "-m", "uvicorn", "kmol.web.api:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=2).read()"]
+      interval: 15s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped

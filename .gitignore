@@ -15,6 +15,7 @@ notebooks-uncertainty/
 build/
 dist/
 *.egg-info/
+web/ui/node_modules/
 
 src/kmol/vendor/graphormer/algos.c
 src/*.so

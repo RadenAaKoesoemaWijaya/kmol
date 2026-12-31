@@ -1,3 +1,11 @@
+FROM node:22-alpine AS ui-build
+
+WORKDIR /app
+COPY web/ui/package.json web/ui/package-lock.json ./
+RUN npm ci
+COPY web/ui/ ./
+RUN npm run build
+
 FROM python:3.9.17-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -25,8 +33,11 @@ COPY pyproject.toml setup.cfg setup.py LICENSE.txt README.md /opt/src/
 COPY src /opt/src/src
 RUN KMOL_LITE=1 pip install --no-cache-dir /opt/src
 
+COPY --from=ui-build /app/dist /opt/kmol-web-ui
+ENV KMOL_WEB_STATIC_DIR=/opt/kmol-web-ui
+
 WORKDIR /home/kmol
 
-EXPOSE 8024
+EXPOSE 8000 8024
 
 CMD ["mila", "server", "data/configs/mila/local_low_hw/server.json"]

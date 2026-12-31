@@ -23,7 +23,11 @@ openpyxl==3.1.1
 grpcio==1.54.2
 grpcio-tools==1.54.2
 protobuf>=4.21.6,<5.0dev
-typing-extensions==4.3.0
+typing-extensions==4.7.1
 torch-lr-finder==0.2.1
 pytest==8.3.3
 sqlalchemy<2.0
+fastapi==0.103.2
+pydantic==1.10.13
+uvicorn[standard]==0.23.2
+httpx==0.24.1

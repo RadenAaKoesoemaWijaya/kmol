@@ -52,29 +52,57 @@ docker run --rm -ti --gpus=all -e KMOL_UID=$(id -u) -e KMOL_GID=$(id -g) -v ./da
 Untuk development lokal atau mesin dengan hardware terbatas (RAM kecil / memori Docker ≤ 4 GB, tanpa CUDA), kMoL menyediakan image CPU ringan (`elix-kmol:lite`) berbasis `python:3.9.17-slim`, `torch==1.13.1+cpu`, dan `torch-scatter==2.1.1+pt113cpu` (±434 MB terkompresi / ±1.99 GB di disk).
 Dependensi opsional yang berat (`openbabel`, `prody`, `openfold`, `algos`, `dask`, `intDesc`, `boxsdk`) dilewati/dimuat secara lazy saat `KMOL_LITE=1`.
 
-> **Catatan soal `localhost`:** kMoL adalah library CLI/ML — tidak ada web UI atau HTTP server. Satu-satunya layanan jaringan lokal adalah **server Federated Learning MiLa berbasis gRPC** di port **`localhost:8024`**. Docker Compose hanya memublikasikan port ke loopback host; jangan membuka port tersebut ke jaringan publik tanpa mengonfigurasi TLS dan kontrol akses.
+> **Catatan soal `localhost`:** kMoL menyediakan **Web UI lokal** di `http://localhost:8010`. UI mengendalikan job kMoL melalui API lokal; layanan Federated Learning MiLa memakai gRPC di `localhost:8024`. Docker Compose hanya memublikasikan kedua port ke loopback host. Jangan membuka layanan gRPC ke jaringan publik tanpa mengonfigurasi TLS dan kontrol akses.
 
-1. **Build image ringan:**
+#### Arsitektur Web UI dan alur eksperimen
+
+Web UI adalah control plane lokal untuk menjalankan workflow kMoL yang umum. Browser tidak mengakses CLI atau gRPC secara langsung; permintaan eksperimen divalidasi dan dijalankan oleh API:
+
+```text
+Browser (React + TypeScript)
+        │ HTTP / SSE
+        ▼
+FastAPI + static UI (container kmol-web)
+        ├── Run manager ── subprocess: kmol train | eval | predict
+        ├── SQLite + log/config run ── data/logs/webui/
+        └── health check ── gRPC MiLa (mila-server:8024)
+                                  │
+                                  ▼
+                         Container mila-server
+
+Host browser/API: 127.0.0.1:8010       Host gRPC: 127.0.0.1:8024
+                     Kedua port hanya dipublikasikan ke loopback
+```
+
+- **UI dan API:** bundle React/TypeScript dibuat saat image dibangun, lalu disajikan oleh FastAPI. API menyediakan preset, checkpoint, riwayat run, pembatalan, health check, dan log/progres melalui Server-Sent Events (SSE).
+- **Eksekusi job:** API hanya menerima preset `tox21_low_hw` dan job `train`, `eval`, atau `predict`. Run manager mengizinkan satu job aktif pada satu waktu dan menjalankan CLI kMoL sebagai subprocess—bukan menerima command atau path konfigurasi bebas dari browser.
+- **Checkpoint dan data:** checkpoint evaluasi/prediksi harus berupa file `.pt` yang ada di dalam `data/`. Kedua container memakai `./data` yang sama, sehingga dataset, checkpoint, dan hasil eksperimen tetap tersedia di host.
+- **MiLa:** server Federated Learning berjalan sebagai service terpisah. API mengecek ketersediaannya melalui jaringan internal Compose; browser tidak berbicara gRPC. Port host `8024` dipublikasikan hanya untuk akses lokal.
+
+Alur pengguna yang disarankan:
+
+1. Siapkan dataset smoke test satu kali. Preset Web UI memakai `data/datasets/tox21_mini.csv`.
+2. Build dan jalankan stack, lalu pastikan service `kmol-web` sehat dengan `docker compose ps`.
+3. Buka `http://localhost:8010`, pilih **Training**, dan jalankan preset CPU smoke test. UI menampilkan status run, progres epoch, serta log langsung.
+4. Setelah training selesai, pilih **Evaluasi** atau **Prediksi**, lalu pilih checkpoint hasil training dari daftar checkpoint di `data/logs/`.
+5. Riwayat dan log Web UI disimpan di `data/logs/webui/`; checkpoint dan output model mengikuti path pada preset. Setelah API dimulai ulang, run yang sebelumnya masih aktif ditandai `interrupted`, sedangkan riwayat selesai tetap tersimpan.
+
+Web UI ditujukan untuk workflow lokal yang aman dan sederhana. Untuk konfigurasi eksperimen lain, lebih banyak job, atau kontrol rinci Federated Learning, gunakan CLI dan file konfigurasi kMoL seperti dijelaskan di bagian berikutnya. Jangan memublikasikan port API/gRPC ke jaringan publik tanpa menambahkan autentikasi dan perlindungan transport yang sesuai.
+
+1. **Siapkan dataset smoke test CPU** (tanpa mengekstrak seluruh arsip dataset):
    ```bash
-   docker build -f docker/Dockerfile.lite -t elix-kmol:lite .
-   ```
-
-2. **Siapkan dataset smoke test CPU** (tanpa mengekstrak seluruh arsip dataset):
-   ```powershell
    py -3 scripts\create_tox21_smoke_dataset.py data\datasets.zip data\datasets\tox21_mini.csv
    ```
    Perintah ini mengekstrak hanya CSV Tox21 dan membuat sampel 64 baris yang dipakai preset smoke test.
 
-3. **Jalankan server MiLa gRPC ringan di `localhost:8024` (via Docker Compose):**
+2. **Build image dan jalankan Web UI serta MiLa:**
    ```bash
-   # Menjalankan kmol-mila-server dengan limit: RAM 1536m, CPU 2.0, OMP/MKL_NUM_THREADS=2
-   docker compose up -d
+   docker compose up -d --build
    docker compose ps
-   docker compose logs -f
-   docker compose down
    ```
+   Buka **http://localhost:8010** untuk dashboard eksperimen. Log: `docker compose logs -f kmol-web mila-server`. Hentikan dengan `docker compose down`.
 
-4. **Jalankan job kMoL CLI ringan (`train`, `eval`, `predict`) di CPU:**
+3. **Jalankan job kMoL CLI ringan (`train`, `eval`, `predict`) di CPU:**
    Memakai dataset smoke 64 baris (`data/datasets/tox21_mini.csv`) dan preset (`data/configs/model/tox21_low_hw.json`):
    ```bash
    docker run --rm --memory=1536m --cpus=2 \
@@ -83,7 +111,7 @@ Dependensi opsional yang berat (`openbabel`, `prody`, `openfold`, `algos`, `dask
    ```
    Config Federated Learning ringan untuk server dan dua client lokal tersedia di `data/configs/mila/local_low_hw/`.
 
-5. **Jalankan client FL ringan (di terminal terpisah):**
+4. **Jalankan client FL ringan (di terminal terpisah):**
    Config client bawaan mengarah ke `127.0.0.1:8024`, yang hanya berhasil kalau client berjalan di network namespace host Docker. Kalau setiap client berjalan di container masing-masing, arahkan `grpc_configuration.target` ke server — misalnya `mila-server:8024` (nama service di compose) atau `host.docker.internal:8024` — dan hubungkan client ke network Docker yang sama:
    ```bash
    # client1_net.json / client2_net.json memakai "target": "mila-server:8024"
@@ -106,14 +134,14 @@ Dependensi opsional yang berat (`openbabel`, `prody`, `openfold`, `algos`, `dask
 Contoh perintah di README ini memakai bash (`make`, `$(id -u)`, `./data`). Di **PowerShell** perintah `make` tidak tersedia dan syntax `$(...)` tidak berlaku. Gunakan perintah Docker langsung berikut (dari root repo `C:\kmol`):
 
 ```powershell
-# Build image ringan (sekali saja)
-docker build -f docker/Dockerfile.lite -t elix-kmol:lite .
-
 # Siapkan dataset smoke test (64 baris) dari arsip
 py -3 scripts\create_tox21_smoke_dataset.py data\datasets.zip data\datasets\tox21_mini.csv
 
-# Jalankan server FL di background
-docker compose up -d
+# Build image lite dan jalankan Web UI + server FL
+docker compose up -d --build
+
+# Buka dashboard
+Start-Process http://localhost:8010
 
 # Training lokal (CPU)
 docker run --rm --memory=1536m --cpus=2 -v "${PWD}/data:/home/kmol/data" elix-kmol:lite kmol train data/configs/model/tox21_low_hw.json
