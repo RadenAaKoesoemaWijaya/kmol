@@ -1,4 +1,5 @@
 import asyncio
+import csv
 import json
 import os
 import re
@@ -112,6 +113,87 @@ class RunManager:
             raise RuntimeError("The bundled tox21_low_hw preset is missing.")
         with preset_path.open(encoding="utf-8") as source:
             return json.load(source)
+
+    def dataset_info(self):
+        config = self._load_preset()
+        loader = config.get("loader", {})
+        configured_path = loader.get("input_path")
+        if not configured_path:
+            raise ValueError("The bundled preset does not define a dataset path.")
+
+        dataset_path = Path(configured_path)
+        if not dataset_path.is_absolute():
+            dataset_path = self.repo_root / dataset_path
+        dataset_path = dataset_path.resolve()
+        if not _is_within(dataset_path, self.data_root):
+            raise ValueError("The selected preset dataset must be inside the data directory.")
+
+        try:
+            display_path = dataset_path.relative_to(self.repo_root).as_posix()
+        except ValueError:
+            display_path = "data/" + dataset_path.relative_to(self.data_root).as_posix()
+
+        input_columns = loader.get("input_column_names", [])
+        target_columns = loader.get("target_column_names", [])
+        metadata = {
+            "name": dataset_path.stem.replace("_", " ").title(),
+            "path": display_path,
+            "status": "missing",
+            "sample_count": None,
+            "columns": [],
+            "input_columns": input_columns,
+            "target_columns": target_columns,
+            "size_bytes": None,
+            "modified_at": None,
+            "error": "Dataset belum tersedia.",
+        }
+        if not dataset_path.is_file():
+            return metadata
+
+        stat = dataset_path.stat()
+        metadata["size_bytes"] = stat.st_size
+        metadata["modified_at"] = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
+        try:
+            with dataset_path.open(encoding="utf-8-sig", newline="") as source:
+                reader = csv.reader(source)
+                columns = next(reader, [])
+                missing_columns = [
+                    column for column in input_columns + target_columns if column not in columns
+                ]
+                if missing_columns:
+                    metadata["status"] = "invalid"
+                    metadata["columns"] = columns
+                    metadata["error"] = "Kolom yang diwajibkan preset tidak ada: {}.".format(
+                        ", ".join(missing_columns)
+                    )
+                    return metadata
+                sample_count = 0
+                for row in reader:
+                    if not row or not any(value.strip() for value in row):
+                        continue
+                    if len(row) != len(columns):
+                        metadata["status"] = "invalid"
+                        metadata["columns"] = columns
+                        metadata["error"] = "Jumlah kolom pada baris data tidak sesuai dengan header CSV."
+                        return metadata
+                    sample_count += 1
+        except (csv.Error, UnicodeDecodeError) as error:
+            metadata["status"] = "invalid"
+            metadata["error"] = "CSV dataset tidak dapat dibaca: {}".format(error)
+            return metadata
+
+        if sample_count == 0:
+            metadata["status"] = "invalid"
+            metadata["columns"] = columns
+            metadata["sample_count"] = 0
+            metadata["error"] = "CSV tidak berisi baris data."
+            return metadata
+
+        metadata["status"] = "ready"
+        metadata["sample_count"] = sample_count
+        metadata["columns"] = columns
+        metadata["error"] = None
+        return metadata
 
     def _validate_dataset(self, config):
         input_path = Path(config["loader"]["input_path"])
@@ -333,6 +415,14 @@ def presets():
             "dataset": "data/datasets/tox21_mini.csv",
         }
     ]
+
+
+@app.get("/api/dataset")
+def dataset_info():
+    try:
+        return manager.dataset_info()
+    except (RuntimeError, ValueError) as error:
+        raise HTTPException(status_code=500, detail=str(error))
 
 
 @app.get("/api/checkpoints")

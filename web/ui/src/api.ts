@@ -1,4 +1,4 @@
-import type { Checkpoint, Health, Job, Preset, Run } from "./types";
+import type { Checkpoint, DatasetInfo, Health, Job, Preset, Run } from "./types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
@@ -14,6 +14,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   health: () => request<Health>("/api/health"),
+  dataset: () => request<DatasetInfo>("/api/dataset"),
   presets: () => request<Preset[]>("/api/presets"),
   checkpoints: () => request<Checkpoint[]>("/api/checkpoints"),
   runs: () => request<Run[]>("/api/runs"),

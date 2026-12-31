@@ -20,6 +20,19 @@ export interface Checkpoint {
   modified_at: string;
 }
 
+export interface DatasetInfo {
+  name: string;
+  path: string;
+  status: "ready" | "missing" | "invalid";
+  sample_count: number | null;
+  columns: string[];
+  input_columns: string[];
+  target_columns: string[];
+  size_bytes: number | null;
+  modified_at: string | null;
+  error: string | null;
+}
+
 export interface Health {
   status: string;
   dataset_ready: boolean;

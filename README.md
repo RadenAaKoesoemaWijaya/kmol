@@ -74,20 +74,21 @@ Host browser/API: 127.0.0.1:8010       Host gRPC: 127.0.0.1:8024
                      Kedua port hanya dipublikasikan ke loopback
 ```
 
-- **UI dan API:** bundle React/TypeScript dibuat saat image dibangun, lalu disajikan oleh FastAPI. API menyediakan preset, checkpoint, riwayat run, pembatalan, health check, dan log/progres melalui Server-Sent Events (SSE).
+- **UI dan API:** bundle React/TypeScript dibuat saat image dibangun, lalu disajikan oleh FastAPI. Sidebar membuka tampilan Overview, Eksperimen, Dataset, dan Federated Learning yang berbeda. API menyediakan preset, metadata/validasi dataset, checkpoint, riwayat run, pembatalan, health check, dan log/progres melalui Server-Sent Events (SSE).
 - **Eksekusi job:** API hanya menerima preset `tox21_low_hw` dan job `train`, `eval`, atau `predict`. Run manager mengizinkan satu job aktif pada satu waktu dan menjalankan CLI kMoL sebagai subprocess—bukan menerima command atau path konfigurasi bebas dari browser.
+- **Dataset di UI:** halaman Dataset membaca metadata dari preset aktif dan memvalidasi keberadaan file serta kolom CSV yang diwajibkan. Pengelolaan ini read-only: upload dan pemilihan dataset lain belum didukung.
 - **Checkpoint dan data:** checkpoint evaluasi/prediksi harus berupa file `.pt` yang ada di dalam `data/`. Kedua container memakai `./data` yang sama, sehingga dataset, checkpoint, dan hasil eksperimen tetap tersedia di host.
-- **MiLa:** server Federated Learning berjalan sebagai service terpisah. API mengecek ketersediaannya melalui jaringan internal Compose; browser tidak berbicara gRPC. Port host `8024` dipublikasikan hanya untuk akses lokal.
+- **MiLa:** server Federated Learning berjalan sebagai service terpisah. API hanya memeriksa apakah endpoint gRPC dapat dijangkau melalui jaringan internal Compose; ini bukan indikator bahwa sesi FL atau client sedang berjalan. Pengaturan server/client dan pemantauan ronde dilakukan melalui Docker/CLI, bukan dari browser. Port host `8024` dipublikasikan hanya untuk akses lokal.
 
 Alur pengguna yang disarankan:
 
 1. Siapkan dataset smoke test satu kali. Preset Web UI memakai `data/datasets/tox21_mini.csv`.
 2. Build dan jalankan stack, lalu pastikan service `kmol-web` sehat dengan `docker compose ps`.
-3. Buka `http://localhost:8010`, pilih **Training**, dan jalankan preset CPU smoke test. UI menampilkan status run, progres epoch, serta log langsung.
+3. Buka `http://localhost:8010`, lalu gunakan halaman **Eksperimen** untuk memilih **Training** dan menjalankan preset CPU smoke test. UI menampilkan status run, progres epoch, serta log langsung. Overview merangkum status workspace dan eksperimen terbaru.
 4. Setelah training selesai, pilih **Evaluasi** atau **Prediksi**, lalu pilih checkpoint hasil training dari daftar checkpoint di `data/logs/`.
 5. Riwayat dan log Web UI disimpan di `data/logs/webui/`; checkpoint dan output model mengikuti path pada preset. Setelah API dimulai ulang, run yang sebelumnya masih aktif ditandai `interrupted`, sedangkan riwayat selesai tetap tersimpan.
 
-Web UI ditujukan untuk workflow lokal yang aman dan sederhana. Untuk konfigurasi eksperimen lain, lebih banyak job, atau kontrol rinci Federated Learning, gunakan CLI dan file konfigurasi kMoL seperti dijelaskan di bagian berikutnya. Jangan memublikasikan port API/gRPC ke jaringan publik tanpa menambahkan autentikasi dan perlindungan transport yang sesuai.
+Halaman **Dataset** menampilkan status, skema, dan jumlah baris dari CSV Tox21 mini yang dipakai preset aktif; halaman ini tidak mengunggah atau mengganti dataset. Halaman **Federated Learning** menampilkan keterjangkauan endpoint MiLa dan panduan workflow lokal, bukan kontrol lifecycle atau metrik sesi FL. Untuk konfigurasi eksperimen lain, lebih banyak job, atau kontrol rinci Federated Learning, gunakan CLI dan file konfigurasi kMoL seperti dijelaskan di bagian berikutnya. Jangan memublikasikan port API/gRPC ke jaringan publik tanpa menambahkan autentikasi dan perlindungan transport yang sesuai.
 
 1. **Siapkan dataset smoke test CPU** (tanpa mengekstrak seluruh arsip dataset):
    ```bash
